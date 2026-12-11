@@ -179,8 +179,8 @@ Deux palettes jumelles : chaque rôle existe en Ardoise et en Clair, le code ne 
   en Clair (#285fcb) pour être lisible sur le blanc et le creux.
 
 ### Secondary
-- **Vert du gain** (`*-gain`) : le gain d'une carte finie, de la ligne de chiffres et d'une barre de Weight, la
-  coche et la ligne de gain du bilan. Rien d'autre n'est vert.
+- **Vert du gain** (`*-gain`) : le gain d'une carte finie, de la ligne de chiffres, d'une barre de Weight et du lot
+  dans la légende de Weight, la coche et la ligne de gain du bilan. Rien d'autre n'est vert.
 - **Ambre / rouge d'alerte** (`*-alerte`) : l'état « error » d'une carte et d'une barre de Weight, l'erreur de la
   ligne de chiffres, le bilan sans image traitée, un fichier qui grossit (« +x% »), le filet gauche de la ligne de
   garde-fou, et le trait et la pastille du rideau de Compare.
@@ -196,10 +196,11 @@ Deux palettes jumelles : chaque rôle existe en Ardoise et en Clair, le code ne 
   poids d'origine dans Weight.
 - **Texte doux** (`*-texte-doux`) : les étiquettes de section (« Max width », « Output »), les poids et états des
   cartes, les messages du pied, les options et onglets non choisis, le texte d'aide des champs, le rond de
-  l'interrupteur éteint, le contour des barres d'origine et la légende de Weight, « Angle » et l'aide de la
-  retouche, le curseur d'angle grisé. Au moins 4,8:1 sur le panneau et
+  l'interrupteur éteint, le contour des barres d'origine et la légende de Weight, « Angle » et la ligne « Editing
+  is off while a batch runs » de la retouche, le curseur d'angle grisé. Au moins 4,8:1 sur le panneau et
   le creux.
-- **Texte** (`*-texte`) : le texte et les icônes, les noms de Weight et le poids gagné de sa légende.
+- **Texte** (`*-texte`) : le texte et les icônes, les noms de Weight et le poids gagné de sa légende, le pointillé
+  de la zone de dépôt au focus clavier.
 
 ### Named Rules
 **La règle de l'accent qui agit.** L'accent ne se pose que sur une action, une sélection ou une mesure du lot
@@ -219,10 +220,10 @@ ne grandit qu'au bilan, où le chiffre est le message.
 - **Body** (400, 13px) : boutons, champs, onglets, noms des cartes, nom de l'image dans la ligne de chiffres (en
   600).
 - **Label** (400, 12px, texte doux) : étiquettes de section, pastilles de taille, poids et états des cartes,
-  chiffres de l'aperçu, noms, poids et légende de Weight, « Angle » et l'aide de la barre de retouche, messages,
+  chiffres de l'aperçu, noms, poids et légende de Weight, « Angle » et la ligne d'état de la barre de retouche, messages,
   détail du bilan. Le titre de la file
   (« Queue · 3 images ») est en 600, couleur du texte.
-- **Label en gras** (700, 12px) : la taille choisie, l'état d'une carte, le gain d'une barre de Weight, les
+- **Label en gras** (700, 12px) : la taille choisie, l'état d'une carte, le gain d'une barre et du lot dans Weight, les
   étiquettes « Before · 1,277 KB » / « After · 145 KB » de Compare.
 - **Action** (700, 13px) : Optimize, Open folder, le format et l'onglet choisis.
 - **Dépôt** (700, 15px) : « Drop images or a folder ».
@@ -236,7 +237,8 @@ l'action.
 
 La fenêtre fait 1040 × 700 au départ (860 × 560 au moins). Bandes pleine largeur, séparées par des traits :
 1. **Entrée** (marges 12 × 10) : champ des chemins (icône dossiers en tête, `;` entre deux chemins, Entrée pour
-   ajouter), Files, Folder, bascule du thème (36 px). Glisser-déposer sur toute la fenêtre.
+   ajouter), Files, Folder (tous deux ouverts dans le dernier dossier choisi), bascule du thème (36 px).
+   Glisser-déposer sur toute la fenêtre.
 2. **Centre** : la zone de travail s'étire (marges 14) ; de haut en bas, 10 px entre chaque : les trois onglets
    (Preview, Compare, Weight, parts égales sur toute la largeur, 4 px d'écart, visibles dès qu'il y a une image),
    la barre de retouche (dans Preview seulement, quand il y a des images et hors bilan), la vue, puis la ligne de
@@ -310,13 +312,16 @@ les poignées du cadre de retouche sont des carrés de 8 px, sans arrondi. La li
 
 ### Barre de retouche
 Une ligne entre les onglets et la vue, dans Preview seulement, pour l'image au centre, 6 px entre les éléments.
-À gauche : deux boutons ordinaires à icône seule, Tabler `rotate` et `rotate-clockwise` (quart de tour, nom
-accessible et infobulle « Rotate 90° left / right ») ; « Angle » en texte doux ; le curseur de −45 à 45, 140 px ;
-le champ des degrés (« -6° »), 56 px. Puis 8 px et l'aide en texte doux qui prend la place restante, « Drag to
-crop · Shift: ratio · Alt: from center », qui finit par « … » faute de place, la phrase entière en infobulle. À
-droite : « Full image » (`arrows-maximize`, actif s'il y a un cadre) et « Reset » (`arrow-back-up`, actif s'il y a
-une retouche). Pendant le lot, tout est grisé et l'aide dit « Editing is off while a batch runs ». Un quart de
-tour ou un angle changé enlève le cadre. La retouche reste sur l'image jusqu'à l'export ; si l'image est déjà
+À gauche : deux boutons ordinaires à icône seule, Tabler `rotate` et `rotate-clockwise` tournées de 180° (pointe
+en haut, ↺ et ↻ ; quart de tour, nom accessible et infobulle « Rotate 90° left / right ») ; « Angle » en texte
+doux ; le curseur de −45 à 45, 140 px ; le champ des degrés (« -6° »), 56 px. Puis 8 px et une ligne en texte doux
+qui prend la place restante, vide sauf pendant le lot : « Editing is off while a batch runs ». À droite : « Reset »
+(`arrow-back-up`, actif s'il y a une retouche), puis le bouton bascule « Crop » (`crop`) / « Full image »
+(`arrows-maximize`), de la largeur de « Full image » pour que Reset ne bouge pas ; son infobulle porte l'aide
+« Drag to crop · Shift: ratio · Alt: from center ». Crop pose un cadre à 10 % des bords, ou après une rotation
+libre le plus grand cadre sans coin vide ; il est grisé si le cadre ferait moins de 8 px. Full image retire le
+cadre. Sans cadre, glisser sur l'image ne fait rien. Pendant le lot, tout est grisé. Un quart de tour ou un angle
+changé enlève le cadre. La retouche reste sur l'image jusqu'à l'export ; si l'image est déjà
 faite, le pied dit qu'elle comptera au prochain Redo.
 
 ### Navigation
@@ -327,12 +332,13 @@ faite, le pied dit qu'elle comptera au prochain Redo.
 
 ### Le centre (composant signature)
 - **Zone de dépôt :** rectangle en pointillés d'accent de 2 px, coins de 12 px, voile d'accent à 6 %, icône
-  photo-down de 40 px, « Drop images or a folder » et « JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the
-  bar » en texte doux.
+  photo-down de 40 px, « Drop images or a folder » et « JPG, PNG, WebP, GIF, BMP, TIFF · click to choose files, or
+  paste paths in the bar » en texte doux. Elle est cliquable (main, Entrée ou Espace au clavier) et ouvre le choix
+  des fichiers ; au focus clavier, le pointillé passe de l'accent à la couleur du texte.
 - **Preview (l'éditeur) :** l'image tournée en direct et ajustée par sa boîte englobante, centrée (jamais agrandie
   au-delà de 2x), puis une ligne sur la même ligne de base : nom (600), taille en pixels avant → après (avec la
   retouche avant le lot : « 3440×1440 · rotated −6° · cropped »), poids avant → après, gain en vert gras.
-  « Loading… » le temps de la lecture, faite en fond. On tire un cadre sur l'image (Maj garde le rapport, Alt
+  « Loading… » le temps de la lecture, faite en fond. Le cadre posé par Crop se tire (Maj garde le rapport, Alt
   part du centre) : trait accent de 2 px, l'extérieur assombri par un noir à 55 % (alpha 140), et quand la
   retouche est possible, quatre poignées carrées de 8 px aux coins, fond panneau, trait accent de 1,5 px. Le
   curseur de la souris dit ce qu'on attrape (croix, déplacement, bord, coin). Un cadre de moins de 8 px de
@@ -352,7 +358,8 @@ faite, le pied dit qu'elle comptera au prochain Redo.
   haut, coins de 3 px, à l'échelle de l'image la plus lourde. À droite, sur 70 px : le gain en vert gras (alerte
   gras si l'image grossit), « error » en alerte gras, sinon le poids en texte doux. Légende en texte doux :
   « ■ before ■ after saved so far: X KB » pendant le lot, « saved: » après, « nothing optimized yet » avant, le
-  poids gagné en gras couleur du texte. Le bloc est centré en hauteur ; un long lot défile (barre verticale de
+  poids gagné en gras couleur du texte, puis le pourcentage du lot en vert gras (« saved: 4,136 KB −97% » ; en
+  alerte après « … KB more » si le lot grossit). Le bloc est centré en hauteur ; un long lot défile (barre verticale de
   8 px, stylée comme celle de la file).
 - **Bilan :** coche verte de 34 px, « 3,972 KB → 512 KB » en 30px gras, « −87% · 3,460 KB saved » en vert
   (« … KB more » en alerte si le lot grossit), détail en texte doux (images, réduites, erreurs, originaux gardés),

@@ -1,6 +1,6 @@
 {
  "schemaVersion": 2,
- "generatedAt": "2026-12-11T14:00:00",
+ "generatedAt": "2026-12-11T15:00:00",
  "title": "Design System: Image Optimizer",
  "extensions": {
   "colorMeta": {
@@ -172,9 +172,9 @@
    "name": "Zone de dépôt",
    "kind": "custom",
    "refersTo": null,
-   "description": "Centre quand la file est vide.",
-   "html": "<div class=\"ds-drop\"><b>Drop images or a folder</b><span>JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the bar</span></div>",
-   "css": ".ds-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:360px;height:180px;border:2px dashed #3fb6ff;border-radius:12px;background:rgb(63 182 255/.06);color:#e6edf7;font:700 15px 'Segoe UI',sans-serif}.ds-drop span{color:#8b97ab;font:400 12px 'Segoe UI',sans-serif}"
+   "description": "Centre quand la file est vide ; cliquable (main, Entrée ou Espace) pour choisir des fichiers ; au focus clavier, pointillé en couleur du texte.",
+   "html": "<div class=\"ds-drop\" tabindex=\"0\" role=\"button\"><b>Drop images or a folder</b><span>JPG, PNG, WebP, GIF, BMP, TIFF · click to choose files, or paste paths in the bar</span></div>",
+   "css": ".ds-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:360px;height:180px;border:2px dashed #3fb6ff;border-radius:12px;background:rgb(63 182 255/.06);color:#e6edf7;font:700 15px 'Segoe UI',sans-serif;cursor:pointer}.ds-drop:focus-visible{border-color:#e6edf7;outline:none}.ds-drop span{color:#8b97ab;font:400 12px 'Segoe UI',sans-serif}"
   },
   {
    "name": "Onglets du centre",
@@ -188,15 +188,15 @@
    "name": "Barre de retouche",
    "kind": "custom",
    "refersTo": "input-angle",
-   "description": "Entre les onglets et la vue, dans Preview : quarts de tour (icône seule), Angle, curseur −45…45 de 140 px, champ des degrés de 56 px sans flèches, aide élidée, Full image et Reset à droite ; tout grisé pendant le lot.",
-   "html": "<div class=\"ds-ed\"><button class=\"ic\" aria-label=\"Rotate 90 degrees left\">&#x21BA;</button><button class=\"ic\" aria-label=\"Rotate 90 degrees right\">&#x21BB;</button><span class=\"mu\">Angle</span><input type=\"range\" min=\"-45\" max=\"45\" value=\"-6\"><input class=\"sp\" value=\"-6°\"><span class=\"mu hint\" title=\"Drag on the image to crop. Shift keeps the ratio, Alt resizes from the center.\">Drag to crop · Shift: ratio · Alt: from center</span><button>Full image</button><button>Reset</button></div>",
-   "css": ".ds-ed{display:flex;align-items:center;gap:6px;width:780px;font:400 13px 'Segoe UI',sans-serif;color:#e6edf7}.ds-ed button{background:transparent;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:6px 12px}.ds-ed button:hover,.ds-ed button:focus-visible{border-color:#3fb6ff;outline:none}.ds-ed .mu{color:#8b97ab;font-size:12px}.ds-ed .hint{flex:1;min-width:0;margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-ed input[type=range]{width:140px;accent-color:#3fb6ff}.ds-ed .sp{width:56px;box-sizing:border-box;background:#0b0e14;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:4px 6px}.ds-ed .sp:focus{border-color:#3fb6ff;outline:none}"
+   "description": "Entre les onglets et la vue, dans Preview : quarts de tour (icône seule, pointe en haut), Angle, curseur −45…45 de 140 px, champ des degrés de 56 px sans flèches, ligne d'état (« Editing is off while a batch runs » pendant le lot), puis Reset et la bascule Crop / Full image de largeur fixe, l'aide du recadrage en infobulle ; tout grisé pendant le lot.",
+   "html": "<div class=\"ds-ed\"><button class=\"ic\" aria-label=\"Rotate 90 degrees left\">&#x21BA;</button><button class=\"ic\" aria-label=\"Rotate 90 degrees right\">&#x21BB;</button><span class=\"mu\">Angle</span><input type=\"range\" min=\"-45\" max=\"45\" value=\"-6\"><input class=\"sp\" value=\"-6°\"><span class=\"mu hint\"></span><button>Reset</button><button class=\"cr\" title=\"Drag to crop · Shift: ratio · Alt: from center\">Crop</button></div>",
+   "css": ".ds-ed{display:flex;align-items:center;gap:6px;width:780px;font:400 13px 'Segoe UI',sans-serif;color:#e6edf7}.ds-ed button{background:transparent;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:6px 12px}.ds-ed button:hover,.ds-ed button:focus-visible{border-color:#3fb6ff;outline:none}.ds-ed .mu{color:#8b97ab;font-size:12px}.ds-ed .hint{flex:1;min-width:0;margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-ed input[type=range]{width:140px;accent-color:#3fb6ff}.ds-ed .sp{width:56px;box-sizing:border-box;background:#0b0e14;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:4px 6px}.ds-ed .sp:focus{border-color:#3fb6ff;outline:none}.ds-ed .cr{min-width:104px}"
   },
   {
    "name": "Cadre de retouche",
    "kind": "custom",
    "refersTo": null,
-   "description": "Preview : image tournée en direct, cadre accent 2 px, extérieur assombri (noir à 55 %), poignées carrées de 8 px aux coins (fond panneau, trait accent 1,5 px) quand la retouche est possible.",
+   "description": "Preview : image tournée en direct ; Crop pose le cadre (10 % des bords, ou le plus grand sans coin vide après une rotation libre), sans cadre glisser ne fait rien ; cadre accent 2 px, extérieur assombri (noir à 55 %), poignées carrées de 8 px aux coins (fond panneau, trait accent 1,5 px) quand la retouche est possible.",
    "html": "<div class=\"ds-crop\"><i class=\"sel\"><b class=\"a\"></b><b class=\"b\"></b><b class=\"c\"></b><b class=\"d\"></b></i></div>",
    "css": ".ds-crop{position:relative;width:360px;height:200px;background:#253041;overflow:hidden;cursor:crosshair}.ds-crop .sel{position:absolute;left:60px;top:40px;width:220px;height:110px;border:2px solid #3fb6ff;box-sizing:border-box;outline:400px solid rgb(0 0 0/.55)}.ds-crop b{position:absolute;width:8px;height:8px;box-sizing:border-box;background:#161b25;border:1.5px solid #3fb6ff}.ds-crop .a{left:-5px;top:-5px}.ds-crop .b{right:-5px;top:-5px}.ds-crop .c{left:-5px;bottom:-5px}.ds-crop .d{right:-5px;bottom:-5px}"
   },
@@ -212,9 +212,9 @@
    "name": "Weight",
    "kind": "custom",
    "refersTo": null,
-   "description": "Une ligne de 24 px par image : nom, barre d'origine (trait), barre obtenue (accent), hachures pour l'image en cours, gain à droite ; légende dessous.",
-   "html": "<div class=\"ds-wt\"><div class=\"row\"><span class=\"n\">landscape.webp</span><span class=\"t\"><b class=\"o\" style=\"width:100%\"></b><b class=\"d\" style=\"width:11%\"></b></span><span class=\"g\">−89%</span></div><div class=\"row\"><span class=\"n\">city-night.jpg</span><span class=\"t\"><b class=\"o\" style=\"width:86%\"></b><b class=\"w\" style=\"width:52%\"></b></span><span class=\"v\">1,097 KB</span></div><div class=\"row\"><span class=\"n\">broken.png</span><span class=\"t\"><b class=\"o\" style=\"width:40%\"></b></span><span class=\"e\">error</span></div><p class=\"lg\"><span style=\"color:#8b97ab\">■</span> before &nbsp;<span style=\"color:#3fb6ff\">■</span> after &nbsp;&nbsp;saved so far: <b>1,132 KB</b></p></div>",
-   "css": ".ds-wt{width:420px;font:400 12px 'Segoe UI',sans-serif;color:#e6edf7}.ds-wt .row{display:flex;align-items:center;height:24px}.ds-wt .n{width:160px;flex:none;white-space:nowrap;overflow:hidden}.ds-wt .t{position:relative;flex:1;height:14px;margin-left:8px}.ds-wt .t b{position:absolute;left:0;top:0;bottom:0;border-radius:3px}.ds-wt .o{background:#253041;border:1px solid #8b97ab;box-sizing:border-box}.ds-wt .d{background:#3fb6ff}.ds-wt .w{background:repeating-linear-gradient(45deg,#3fb6ff 0 1px,transparent 1px 6px)}.ds-wt .g,.ds-wt .e,.ds-wt .v{width:70px;flex:none;text-align:right}.ds-wt .g{color:#4fd1a5;font-weight:700}.ds-wt .e{color:#ffb547;font-weight:700}.ds-wt .v{color:#8b97ab}.ds-wt .lg{margin:8px 0 0;color:#8b97ab}.ds-wt .lg b{color:#e6edf7}"
+   "description": "Une ligne de 24 px par image : nom, barre d'origine (trait), barre obtenue (accent), hachures pour l'image en cours, gain à droite ; légende dessous, avec le pourcentage du lot en vert gras après le poids gagné.",
+   "html": "<div class=\"ds-wt\"><div class=\"row\"><span class=\"n\">landscape.webp</span><span class=\"t\"><b class=\"o\" style=\"width:100%\"></b><b class=\"d\" style=\"width:11%\"></b></span><span class=\"g\">−89%</span></div><div class=\"row\"><span class=\"n\">city-night.jpg</span><span class=\"t\"><b class=\"o\" style=\"width:86%\"></b><b class=\"w\" style=\"width:52%\"></b></span><span class=\"v\">1,097 KB</span></div><div class=\"row\"><span class=\"n\">broken.png</span><span class=\"t\"><b class=\"o\" style=\"width:40%\"></b></span><span class=\"e\">error</span></div><p class=\"lg\"><span style=\"color:#8b97ab\">■</span> before &nbsp;<span style=\"color:#3fb6ff\">■</span> after &nbsp;&nbsp;saved so far: <b>1,132 KB</b> &nbsp;<b class=\"pc\">−52%</b></p></div>",
+   "css": ".ds-wt{width:420px;font:400 12px 'Segoe UI',sans-serif;color:#e6edf7}.ds-wt .row{display:flex;align-items:center;height:24px}.ds-wt .n{width:160px;flex:none;white-space:nowrap;overflow:hidden}.ds-wt .t{position:relative;flex:1;height:14px;margin-left:8px}.ds-wt .t b{position:absolute;left:0;top:0;bottom:0;border-radius:3px}.ds-wt .o{background:#253041;border:1px solid #8b97ab;box-sizing:border-box}.ds-wt .d{background:#3fb6ff}.ds-wt .w{background:repeating-linear-gradient(45deg,#3fb6ff 0 1px,transparent 1px 6px)}.ds-wt .g,.ds-wt .e,.ds-wt .v{width:70px;flex:none;text-align:right}.ds-wt .g{color:#4fd1a5;font-weight:700}.ds-wt .e{color:#ffb547;font-weight:700}.ds-wt .v{color:#8b97ab}.ds-wt .lg{margin:8px 0 0;color:#8b97ab}.ds-wt .lg b{color:#e6edf7}.ds-wt .lg .pc{color:#4fd1a5}"
   }
  ],
  "narrative": {
