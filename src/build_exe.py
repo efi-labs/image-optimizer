@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pillow>=10", "pyinstaller>=6"]
+# dependencies = ["pillow>=10", "pyinstaller>=6", "PySide6-Essentials>=6.8"]
 # ///
 """Construit ../ImageOptimizer.exe et le raccourci du menu Démarrer.
 
@@ -8,29 +8,46 @@
 """
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ICON = HERE / "image_optimizer.ico"
+LOGO = HERE / "image_optimizer.svg"  # le logo (n°14) fait foi ; l'ICO en est tiré à chaque build
+SIZES = (16, 24, 32, 48, 64, 128, 256)
 EXE = HERE.parent / "ImageOptimizer.exe"
 SHORTCUT = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Image Optimizer.lnk"
 
 
 def make_icon() -> None:
-    s = 256
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((8, 8, s - 8, s - 8), radius=48, fill="#007AFF")
-    d.rounded_rectangle((48, 64, s - 48, s - 64), radius=14, fill="white")
-    d.polygon([(64, 176), (112, 112), (144, 152), (164, 128), (192, 176)], fill="#007AFF")
-    d.ellipse((152, 80, 176, 104), fill="#FFCC00")
-    img.save(ICON, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    """image_optimizer.ico depuis le logo SVG, rendu net à chaque taille (pas réduit du 256)."""
+    from PySide6.QtCore import QBuffer, Qt
+    from PySide6.QtGui import QGuiApplication, QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # pas besoin d'écran pour dessiner
+    app = QGuiApplication.instance() or QGuiApplication(["build"])  # noqa: F841 (QPainter en a besoin)
+    svg = QSvgRenderer(str(LOGO))
+    if not svg.isValid():  # sinon l'icône sortirait transparente sans erreur
+        raise SystemExit(f"Logo illisible : {LOGO}")
+    imgs = []
+    for s in SIZES:
+        q = QImage(s, s, QImage.Format.Format_ARGB32)
+        q.fill(Qt.GlobalColor.transparent)
+        p = QPainter(q)
+        svg.render(p)
+        p.end()
+        buf = QBuffer()
+        buf.open(QBuffer.OpenModeFlag.WriteOnly)
+        q.save(buf, "PNG")
+        imgs.append(Image.open(io.BytesIO(bytes(buf.data()))).convert("RGBA"))
+    imgs[-1].save(ICON, format="ICO", sizes=[(s, s) for s in SIZES], append_images=imgs[:-1])
 
 
 def build() -> None:
@@ -39,6 +56,7 @@ def build() -> None:
         subprocess.run([
             sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--windowed",
             "--name", "ImageOptimizer", "--icon", str(ICON),
+            "--add-data", f"{HERE / 'icons'};icons", "--add-data", f"{LOGO};.",
             "--distpath", str(EXE.parent), "--workpath", tmp, "--specpath", tmp,
             str(HERE / "image_optimizer_gui.py"),
         ], cwd=HERE, check=True)
@@ -52,6 +70,7 @@ def shortcut() -> None:
     )
     env = {**os.environ, "LNK": str(SHORTCUT), "EXE": str(EXE), "DIR": str(EXE.parent)}
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=env, check=True)
+    subprocess.run(["ie4uinit.exe", "-show"], check=False)  # même chemin d'exe : vide le cache d'icônes de Windows
 
 
 if __name__ == "__main__":
