@@ -17,7 +17,7 @@ from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QIcon, 
                            QRegion, QTransform)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QStyle,
+                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QStyle, QStyleOptionSlider,
                                QSpinBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -167,7 +167,6 @@ QSlider::groove:horizontal {{ background: {c['ln']}; height: 4px; border-radius:
 QSlider::sub-page:horizontal {{ background: {c['ac']}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: {c['ac']}; width: 14px; margin: -5px 0; border-radius: 7px; }}
 QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {{ background: {c['mu']}; }}
-QSlider:focus {{ border: 1px solid {c['ac']}; border-radius: 4px; }}
 QSpinBox {{ background: {c['dk']}; border: 1px solid {c['ln']}; border-radius: 6px; padding: 4px 6px; }}
 QSpinBox:focus {{ border-color: {c['ac']}; }}
 QSpinBox:disabled {{ color: {c['mu']}; }}
@@ -696,6 +695,18 @@ class Slider(QSlider):
             self.setValue(QStyle.sliderValueFromPosition(self.minimum(), self.maximum(),
                                                           round(e.position().x()) - half, self.width() - 2 * half))
         super().mousePressEvent(e)  # la poignée est maintenant sous la souris : le glissé continue
+
+    def paintEvent(self, e) -> None:
+        super().paintEvent(e)
+        if self.hasFocus() and self.isEnabled():  # focus clavier : un anneau sur la poignée, pas de cadre autour
+            opt = QStyleOptionSlider()
+            self.initStyleOption(opt)
+            r = self.style().subControlRect(QStyle.CC_Slider, opt, QStyle.SC_SliderHandle, self)
+            p = QPainter(self)
+            p.setRenderHint(QPainter.Antialiasing)
+            p.setPen(QPen(QColor(T["tx"]), 2))
+            p.drawEllipse(QRectF(r).adjusted(1, 1, -1, -1))
+            p.end()
 
 
 class Editor(QWidget):

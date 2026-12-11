@@ -306,7 +306,7 @@ les poignées du cadre de retouche sont des carrés de 8 px, sans arrondi. La li
 - **Ligne de garde-fou :** fond creux, filet d'alerte à gauche, texte normal en 12px ; elle dit pourquoi Optimiser
   est grisé (largeur invalide, image du lot écrasée, sortie dans le dossier des originaux).
 - **Curseur (QSlider, angle) :** piste trait de 4 px, partie parcourue et poignée ronde de 14 px en accent ; grisé,
-  poignée et partie parcourue en texte doux ; au focus, un trait accent de 1 px (coins de 4 px) autour.
+  poignée et partie parcourue en texte doux ; au focus clavier, un anneau de 2 px en texte clair sur la poignée, sans cadre autour du curseur.
 - **Champ numérique (QSpinBox, angle) :** le style des champs en plus serré (marges 4 × 6), sans flèches (clavier
   et molette) ; trait accent au focus, texte doux grisé.
 
