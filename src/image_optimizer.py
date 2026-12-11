@@ -229,16 +229,16 @@ def plan_names(files: list[Path], out: Path | None, originals: Path | None, mode
 def check_dirs(files: list[Path], out: Path | None, originals: Path | None, mode: str) -> str | None:
     """Message des garde-fous (un fichier du lot serait écrasé), ou None."""
     if out and originals and _key(out) == _key(originals):
-        return "Le dossier des originaux ne peut pas être le dossier de sortie."
+        return "The originals folder cannot be the output folder."
     sources = {_key(f) for f in files}
     plans = plan_names(files, out, originals, mode)
     outputs = {_key(p["output"]) for p in plans if p.get("output")}
     for p in plans:
         for field in ("output", "original"):
             if p.get(field) and _key(p[field]) in sources:
-                return f"{p[field].name} est une image du lot : elle serait écrasée. Choisis un autre dossier."
+                return f"{p[field].name} is an image of the batch: it would be overwritten. Choose another folder."
         if p.get("original") and _key(p["original"]) in outputs:
-            return f"{p['original'].name} serait à la fois une image optimisée et un original. Choisis un autre dossier."
+            return f"{p['original'].name} would be both an optimized image and an original. Choose another folder."
     return None
 
 

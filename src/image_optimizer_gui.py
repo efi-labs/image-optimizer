@@ -68,19 +68,24 @@ def save_settings(data: dict) -> None:
 
 
 def kb0(kb: float) -> str:
-    return f"{round(kb):,} Ko".replace(",", " ")
+    return f"{round(kb):,} KB"
+
+
+def n_(count: int, word: str, plural: str | None = None) -> str:
+    """« 1 image », « 3 images » (anglais : le pluriel vaut aussi pour 0)."""
+    return f"{count} {word if count == 1 else plural or word + 's'}"
 
 
 def gain(before: float, after: float) -> str:
     if not before:
         return ""
     g = round((1 - after / before) * 100)
-    return f"−{g} %" if g >= 0 else f"+{-g} %"
+    return f"−{g}%" if g >= 0 else f"+{-g}%"
 
 
 def nice_error(msg: str) -> str:
-    """Message de Pillow lisible : « cannot identify image file '<chemin>' » -> « image illisible ou abîmée »."""
-    return "image illisible ou abîmée" if msg.startswith("cannot identify image file") else msg
+    """Message de Pillow lisible : « cannot identify image file '<chemin>' » -> « unreadable or damaged image »."""
+    return "unreadable or damaged image" if msg.startswith("cannot identify image file") else msg
 
 
 def key(path: Path) -> str:
@@ -308,13 +313,13 @@ class DropZone(QWidget):
         f.setBold(True)
         p.setFont(f)
         p.setPen(QColor(T["tx"]))
-        p.drawText(QRectF(r.left(), cy - 10, r.width(), 24), Qt.AlignCenter, "Dépose des images ou un dossier")
+        p.drawText(QRectF(r.left(), cy - 10, r.width(), 24), Qt.AlignCenter, "Drop images or a folder")
         f.setPixelSize(12)
         f.setBold(False)
         p.setFont(f)
         p.setPen(QColor(T["mu"]))
         p.drawText(QRectF(r.left(), cy + 16, r.width(), 20), Qt.AlignCenter,
-                   "JPG, PNG, WebP, GIF, BMP, TIFF · ou colle des chemins dans la barre")
+                   "JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the bar")
 
 
 class Picture(QWidget):
@@ -498,8 +503,8 @@ class Bars(QWidget):
             p.drawText(QRectF(self.width() - val_w, y, val_w, self.ROW), Qt.AlignVCenter | Qt.AlignRight, text)
 
 
-STATES = {"wait": ("clock", "mu", "en attente"), "now": ("loader-2", "at", "en cours"),
-          "done": ("circle-check", "ok", ""), "error": ("alert-triangle", "g", "erreur")}
+STATES = {"wait": ("clock", "mu", "waiting"), "now": ("loader-2", "at", "working"),
+          "done": ("circle-check", "ok", ""), "error": ("alert-triangle", "g", "error")}
 
 
 class Card(QFrame):
@@ -564,7 +569,7 @@ class Card(QFrame):
         self.state.setText(gain(it.kb, r["size_kb"]) if it.state == "done" else text)
         self.state.setStyleSheet(f"color: {T[color]}; font-weight: 700" if it.state in ("done", "now", "error") else "")
         self.setToolTip(it.error if it.state == "error" else "")
-        self.setAccessibleDescription(f"erreur : {it.error}" if it.state == "error" else self.state.text())
+        self.setAccessibleDescription(f"error: {it.error}" if it.state == "error" else self.state.text())
         self.bar.setVisible(it.state == "now")
         if it.thumb and not self.thumb.pixmap().width():
             pm = QPixmap.fromImage(it.thumb).scaled(88, 88, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
@@ -614,16 +619,16 @@ class App(QWidget):
         root.setSpacing(0)
         # barre d'entrée
         bar = self._panel("bar", QHBoxLayout(), (12, 10, 12, 10))
-        self.paths = QLineEdit(placeholderText="Colle un chemin, ou choisis des fichiers ou un dossier")
-        self.paths.setAccessibleName("Chemins d'images ou de dossiers, séparés par ;")
+        self.paths = QLineEdit(placeholderText="Paste a path, or choose files or a folder")
+        self.paths.setAccessibleName("Image or folder paths, separated by ;")
         self.paths_icon = self.paths.addAction(QIcon(), QLineEdit.LeadingPosition)
         self.paths.returnPressed.connect(self.add_typed)
-        self.files_btn = self._button("Fichiers", "photo-plus", self.pick_files)
-        self.folder_btn = self._button("Dossier", "folder-plus", self.pick_folder)
+        self.files_btn = self._button("Files", "photo-plus", self.pick_files)
+        self.folder_btn = self._button("Folder", "folder-plus", self.pick_folder)
         self.theme_btn = self._button("", None, self.toggle_theme)
         self.theme_btn.setFixedWidth(36)
-        self.theme_btn.setToolTip("Mode clair / sombre")
-        self.theme_btn.setAccessibleName("Mode clair ou sombre")
+        self.theme_btn.setToolTip("Light / dark mode")
+        self.theme_btn.setAccessibleName("Light or dark mode")
         for w in (self.paths, self.files_btn, self.folder_btn, self.theme_btn):
             bar.layout().addWidget(w)
         bar.layout().setStretch(0, 1)
@@ -666,11 +671,11 @@ class App(QWidget):
         queue = self._panel("foot", QVBoxLayout(), (12, 8, 12, 10))
         head = QHBoxLayout()
         head.setSpacing(10)
-        self.qtitle = QLabel("File · vide", objectName="qtitle")
+        self.qtitle = QLabel("Queue · empty", objectName="qtitle")
         self.qsum = self._muted("")
-        self.clear_btn = self._button("Vider", "trash", self.clear)
+        self.clear_btn = self._button("Clear", "trash", self.clear)
         self.clear_btn.setProperty("flat", True)
-        self.clear_btn.setToolTip("Vider la file (les fichiers ne sont pas touchés)")
+        self.clear_btn.setToolTip("Clear the queue (files are not touched)")
         head.addWidget(self.qtitle)
         head.addWidget(self.qsum)
         head.addStretch(1)
@@ -678,7 +683,7 @@ class App(QWidget):
         queue.layout().addLayout(head)
         self.qstack = QStackedWidget()
         self.qstack.setFixedHeight(76)  # cartes de 62 px et la barre de défilement
-        self.qempty = QLabel("Les images ajoutées s'affichent ici, avec leur poids avant et après.",
+        self.qempty = QLabel("Added images show up here, with their weight before and after.",
                              objectName="qempty", alignment=Qt.AlignCenter)
         self.scroll = QScrollArea(widgetResizable=True)
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -705,7 +710,7 @@ class App(QWidget):
         self._sync()
         purged = core.purge_old(ORIGINALS, KEEP_DAYS)
         if purged:
-            self.say(f"{len(purged)} original(aux) HD de plus de {KEEP_DAYS} jours effacé(s).")
+            self.say(f"{n_(len(purged), 'HD original')} older than {KEEP_DAYS} days deleted.")
 
     # --- construction --------------------------------------------------------------------------------------
     def _panel(self, name: str, lay, margins) -> QWidget:
@@ -789,7 +794,7 @@ class App(QWidget):
         insp.setFixedWidth(228)
         lay = insp.layout()
         lay.setSpacing(6)
-        lay.addWidget(self._muted("Taille max"))
+        lay.addWidget(self._muted("Max width"))
         grid = QGridLayout()
         grid.setSpacing(4)
         self.sizes = QButtonGroup(self)
@@ -800,7 +805,7 @@ class App(QWidget):
             b.setToolTip(core.PRESET_LABELS[k])
             self.sizes.addButton(b)
             grid.addWidget(b, i // 2, i % 2)
-        custom = QPushButton("Personnalisée…", checkable=True, cursor=Qt.PointingHandCursor)
+        custom = QPushButton("Custom…", checkable=True, cursor=Qt.PointingHandCursor)
         custom.setProperty("pill", True)
         custom.setProperty("custom", True)
         custom.setProperty("key", "custom")
@@ -810,8 +815,8 @@ class App(QWidget):
         for b in self.sizes.buttons():
             b.setChecked(b.property("key") == self.conf["preset"])
         self.sizes.buttonClicked.connect(self._size_changed)
-        self.width_edit = QLineEdit(str(self.conf["width"]), placeholderText="largeur en px")
-        self.width_edit.setAccessibleName("Largeur personnalisée en pixels")
+        self.width_edit = QLineEdit(str(self.conf["width"]), placeholderText="width in px")
+        self.width_edit.setAccessibleName("Custom width in pixels")
         self.width_edit.textChanged.connect(self._width_changed)
         lay.addWidget(self.width_edit)
 
@@ -820,7 +825,7 @@ class App(QWidget):
         seg = QHBoxLayout()
         seg.setSpacing(4)
         self.fmt = QButtonGroup(self)
-        for text, k in (("WebP", "webp"), ("D'origine", "keep")):
+        for text, k in (("WebP", "webp"), ("Keep", "keep")):
             b = QPushButton(text, checkable=True, cursor=Qt.PointingHandCursor)
             b.setProperty("seg", True)
             b.setProperty("key", k)
@@ -831,7 +836,7 @@ class App(QWidget):
         lay.addLayout(seg)
 
         lay.addSpacing(4)
-        lay.addWidget(self._muted("Sortie"))
+        lay.addWidget(self._muted("Output"))
         out_row = QHBoxLayout()
         out_row.setSpacing(4)
         self.out_btn = self._button("", "folder", self.pick_out)
@@ -839,8 +844,8 @@ class App(QWidget):
         self.out_btn.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.out_clear = self._button("", "x", lambda: self._set("out", ""))
         self.out_clear.setProperty("flat", True)
-        self.out_clear.setToolTip("Sortie à côté de chaque image, avec _optimized dans le nom")
-        self.out_clear.setAccessibleName("Sortie à côté des images")
+        self.out_clear.setToolTip("Output next to each image, with _optimized in the name")
+        self.out_clear.setAccessibleName("Output next to the images")
         out_row.addWidget(self.out_btn, 1)
         out_row.addWidget(self.out_clear)
         lay.addLayout(out_row)
@@ -848,32 +853,32 @@ class App(QWidget):
         lay.addSpacing(4)
         self.keep = Switch("Original HD", "photo-star")
         self.keep.setChecked(self.conf["keep_orig"])
-        self.keep.setToolTip("Garder aussi une copie WebP haute qualité (max 1920 px), pour refaire plus grand")
+        self.keep.setToolTip("Also keep a high-quality WebP copy (max 1920 px), to redo it larger later")
         self.keep.toggled.connect(lambda on: self._set("keep_orig", on))
         lay.addWidget(self.keep)
         orow = QHBoxLayout()
         orow.setSpacing(4)
-        orow.addWidget(self._muted(f"Gardés {KEEP_DAYS} jours"))
+        orow.addWidget(self._muted(f"Kept {KEEP_DAYS} days"))
         orow.addStretch(1)
-        self.orig_btn = self._button("Ouvrir", "folder-open", self.open_originals)
+        self.orig_btn = self._button("Open", "folder-open", self.open_originals)
         self.orig_btn.setProperty("flat", True)
-        self.orig_btn.setToolTip(f"Ouvrir le dossier des originaux HD : {ORIGINALS}")
+        self.orig_btn.setToolTip(f"Open the HD originals folder: {ORIGINALS}")
         orow.addWidget(self.orig_btn)
         lay.addLayout(orow)
-        rules = self._muted("Jamais agrandie · transparence gardée · GIF 15 i/s")
+        rules = self._muted("Never enlarged · transparency kept · GIF 15 fps")
         rules.setWordWrap(True)
         lay.addWidget(rules)
         self.warn = QLabel(wordWrap=True)
         self.warn.setProperty("warn", True)
         lay.addWidget(self.warn)
         lay.addStretch(1)
-        self.go = self._button("Optimiser", "wand", self.run)
+        self.go = self._button("Optimize", "wand", self.run)
         self.go.setObjectName("go")
         lay.addWidget(self.go)
-        self.open_btn = self._button("Ouvrir le dossier", "folder-open", self.open_out)
+        self.open_btn = self._button("Open folder", "folder-open", self.open_out)
         self.open_btn.setObjectName("go")
-        self.redo_btn = self._button("Refaire", "refresh", self.run)
-        self.redo_btn.setToolTip("Relancer toute la file avec les réglages du moment")
+        self.redo_btn = self._button("Redo", "refresh", self.run)
+        self.redo_btn.setToolTip("Run the whole queue again with the current settings")
         lay.addWidget(self.open_btn)
         lay.addWidget(self.redo_btn)
         self.progress = QProgressBar(textVisible=False)
@@ -936,8 +941,8 @@ class App(QWidget):
         files = [it.path for it in self.items]
         dests = [self.out_dir()] if self.out_dir() else [f.parent for f in files]
         if any(key(d) == key(ORIGINALS) for d in dests):
-            return (f"Le dossier des originaux HD est vidé après {KEEP_DAYS} jours : choisis une sortie ailleurs "
-                    "(ou retire les images qui en viennent).")
+            return (f"The HD originals folder is emptied after {KEEP_DAYS} days: choose another output "
+                    "(or remove the images that come from it).")
         return core.check_dirs(files, self.out_dir(), self.originals(), self.conf["format"])
 
     def say(self, text: str) -> None:
@@ -952,14 +957,14 @@ class App(QWidget):
         custom = self.conf["preset"] == "custom"
         self.width_edit.setVisible(custom)
         out = self.out_dir()
-        self.out_btn.setText(out.name or str(out) if out else "à côté (_optimized)")
-        self.out_btn.setToolTip(str(out) if out else "Chaque image optimisée va dans le dossier de son original, "
-                                "avec _optimized à la fin du nom")
+        self.out_btn.setText(out.name or str(out) if out else "next to (_optimized)")
+        self.out_btn.setToolTip(str(out) if out else "Each optimized image goes into the folder of its original, "
+                                "with _optimized at the end of the name")
         self.out_clear.setVisible(bool(out))
         # garde-fous ; shortcut: check_dirs relit l'en-tête de chaque image, à mettre en fond si la file devient très longue
         problem = None
         if custom and not self._custom_width():
-            problem = "Largeur personnalisée : un nombre entier de pixels, plus grand que 0."
+            problem = "Custom width: a whole number of pixels, greater than 0."
         elif n and not busy:
             problem = self.check()
         self.warn.setText(problem or "")
@@ -971,23 +976,23 @@ class App(QWidget):
         self.go.setEnabled(bool(n) and not busy and not problem)
         done = sum(it.state in ("done", "error") for it in self.batch_items)
         if busy:
-            self.go.setText(f"Optimisation · {done} / {len(self.batch_items)}")
+            self.go.setText(f"Optimizing · {done} / {len(self.batch_items)}")
         else:
-            self.go.setText(f"Optimiser {n} image{'s' * (n > 1)}" if n else "Optimiser")
+            self.go.setText(f"Optimize {n_(n, 'image')}" if n else "Optimize")
         self.progress.setVisible(busy)
         self.progress.setRange(0, max(1, len(self.batch_items)))
         self.progress.setValue(done)
         # file
         self.qstack.setCurrentIndex(1 if n else 0)
         total = sum(it.kb for it in self.items)
-        self.qtitle.setText(f"File · {n} image{'s' * (n > 1)}" if n else "File · vide")
+        self.qtitle.setText(f"Queue · {n_(n, 'image')}" if n else "Queue · empty")
         finished = [it for it in self.batch_items if it.state == "done"]
         if finished:
             b, a = sum(it.kb for it in finished), sum(it.result["size_kb"] for it in finished)
             head = f"{done} / {len(self.batch_items)} · {kb0(b)} → {kb0(a)}"
-            self.qsum.setText(head + (" jusqu'ici" if busy else f" · {gain(b, a)}"))
+            self.qsum.setText(head + (" so far" if busy else f" · {gain(b, a)}"))
         else:
-            self.qsum.setText(f"{kb0(total)} au total" if n else "")
+            self.qsum.setText(f"{kb0(total)} in total" if n else "")
         finished = bool(self.batch_items) and not busy
         self.go.setVisible(not finished)
         self.open_btn.setVisible(finished)
@@ -1008,12 +1013,12 @@ class App(QWidget):
         self.add_paths(files)
 
     def pick_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Dossier d'images")
+        folder = QFileDialog.getExistingDirectory(self, "Image folder")
         if folder:
             self.add_paths([folder])
 
     def pick_out(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Dossier de sortie", self.conf["out"])
+        folder = QFileDialog.getExistingDirectory(self, "Output folder", self.conf["out"])
         if folder:
             self._set("out", os.path.normpath(folder))
 
@@ -1062,17 +1067,17 @@ class App(QWidget):
             self.cards.insertWidget(self.cards.count() - 1, it.card)
             it.card.refresh()
             self.thumbs.start(Thumb(it, self.sig))
-        msg = [f"{len(added)} image{'s' * (len(added) > 1)} ajoutée{'s' * (len(added) > 1)}"]
+        msg = [f"{n_(len(added), 'image')} added"]
         if twice:
-            msg.append(f"{twice} déjà dans la file")
+            msg.append(f"{twice} already in the queue")
         if skipped:
-            msg.append(f"{len(skipped)} fichier{'s' * (len(skipped) > 1)} *_optimized laissé{'s' * (len(skipped) > 1)} de côté")
+            msg.append(f"{n_(len(skipped), '*_optimized file')} left out")
         if other:
-            msg.append(f"format non lu : {', '.join(other)}")
+            msg.append(f"format not read: {', '.join(other)}")
         if missing:
-            msg.append(f"introuvable : {', '.join(missing)}")
+            msg.append(f"not found: {', '.join(missing)}")
         if unread:
-            msg.append(f"dossier illisible : {', '.join(unread)}")
+            msg.append(f"unreadable folder: {', '.join(unread)}")
         self.say(" · ".join(msg))
         if added:
             self.batch_items, self.summary = [], False  # nouvelle file : l'ancien bilan ne vaut plus
@@ -1094,7 +1099,7 @@ class App(QWidget):
         if local:
             self.add_paths(local)
         else:
-            self.say("Seuls les fichiers et dossiers du PC s'ajoutent : enregistre d'abord l'image.")
+            self.say("Only files and folders on this PC can be added: save the image first.")
 
     def select(self, item: Item) -> None:
         self.current, self.summary = item, False
@@ -1172,7 +1177,7 @@ class App(QWidget):
         else:
             self.cap_px.setText(f"{it.w}×{it.h}" if it.w else "")
             self.cap_kb.setText(kb0(it.kb))
-            self.cap_gain.setText(f"erreur : {it.error}" if it.state == "error" else STATES[it.state][2])
+            self.cap_gain.setText(f"error: {it.error}" if it.state == "error" else STATES[it.state][2])
             self.cap_gain.setStyleSheet(f"color: {T['g'] if it.state == 'error' else T['mu']}")
             if self.tab == "compare" and it.state != "error":
                 self.cap_gain.setText("optimize it to compare before and after")
@@ -1201,28 +1206,28 @@ class App(QWidget):
         if ok:
             b, a = sum(it.kb for it in ok), sum(it.result["size_kb"] for it in ok)
             self.sum_big.setText(f"{kb0(b)} → {kb0(a)}")
-            self.sum_gain.setText(f"{gain(b, a)} · {kb0(b - a)} gagnés" if a <= b else f"{gain(b, a)} · {kb0(a - b)} de plus")
+            self.sum_gain.setText(f"{gain(b, a)} · {kb0(b - a)} saved" if a <= b else f"{gain(b, a)} · {kb0(a - b)} more")
             self.sum_gain.setStyleSheet(f"color: {T['ok'] if a <= b else T['g']}; font-size: 16px; font-weight: 700")
-            fmt = "en WebP" if conf["mode"] == "webp" else "au format d'origine"
-            parts = [f"{len(ok)} image{'s' * (len(ok) > 1)} {fmt}"]
+            fmt = "to WebP" if conf["mode"] == "webp" else "in their original format"
+            parts = [f"{n_(len(ok), 'image')} {fmt}"]
             small = sum(it.result["width"] < it.result["before"]["width"] for it in ok)
             if small:
-                parts[0] += f", {small} réduite{'s' * (small > 1)} à {conf['max_w']} px"
+                parts[0] += f", {small} reduced to {conf['max_w']} px"
             if errs:
-                parts.append(f"{len(errs)} erreur{'s' * (len(errs) > 1)}")
+                parts.append(n_(len(errs), "error"))
             if conf["originals"]:
-                parts.append(f"{len(ok)} original{'aux' if len(ok) > 1 else ''} HD gardé{'s' * (len(ok) > 1)} {KEEP_DAYS} jours")
+                parts.append(f"{n_(len(ok), 'HD original')} kept {KEEP_DAYS} days")
             self.sum_detail.setText(" · ".join(parts))
         else:
-            self.sum_big.setText("Aucune image traitée")
-            self.sum_gain.setText(f"{len(errs)} erreur{'s' * (len(errs) > 1)}")
+            self.sum_big.setText("No image processed")
+            self.sum_gain.setText(n_(len(errs), "error"))
             self.sum_gain.setStyleSheet(f"color: {T['g']}; font-size: 16px; font-weight: 700")
             self.sum_detail.setText("")
-        self.sum_errors.setText("\n".join(f"{it.path.name} : {it.error}" for it in errs[:6])
-                                + (f"\n… et {len(errs) - 6} autres" if len(errs) > 6 else ""))
+        self.sum_errors.setText("\n".join(f"{it.path.name}: {it.error}" for it in errs[:6])
+                                + (f"\n… and {len(errs) - 6} more" if len(errs) > 6 else ""))
         self.sum_errors.setVisible(bool(errs))
         folder, more = self.out_folder()
-        self.sum_folder.setText(f"Dossier : {folder}" + (f" + {more} dossier{'s' * (more > 1)}" if more else ""))
+        self.sum_folder.setText(f"Folder: {folder}" + (f" + {n_(more, 'folder')}" if more else ""))
 
     def out_folder(self) -> tuple[Path, int]:
         """Dossier du bilan : la sortie choisie, sinon celui de la première image (+ le nombre d'autres)."""
@@ -1237,7 +1242,7 @@ class App(QWidget):
         if folder.is_dir():
             os.startfile(folder)
         else:
-            self.say(f"Dossier introuvable : {folder}")
+            self.say(f"Folder not found: {folder}")
 
     def clear(self) -> None:
         if self.busy():
@@ -1246,7 +1251,7 @@ class App(QWidget):
             it.card.setParent(None)  # retirée tout de suite de la file
             it.card.deleteLater()
         self.items, self.batch_items, self.current, self.summary, self.pics = [], [], None, False, {}
-        self.say("File vidée.")
+        self.say("Queue cleared.")
         self._sync()
 
     # --- lot -----------------------------------------------------------------------------------------------
@@ -1266,7 +1271,7 @@ class App(QWidget):
         b.sig.step.connect(self._step)
         b.sig.end.connect(self._end)
         self.batch = b
-        self.say("Optimisation en cours…")
+        self.say("Optimizing…")
         self._sync()
         self.pool.start(b)
 
@@ -1291,14 +1296,14 @@ class App(QWidget):
         self.summary = True
         ok = sum(it.state == "done" for it in self.batch_items)
         err = sum(it.state == "error" for it in self.batch_items)
-        self.say(f"Terminé : {ok} image{'s' * (ok > 1)}" + (f", {err} erreur{'s' * (err > 1)}" if err else "") + ".")
+        self.say(f"Done: {n_(ok, 'image')}" + (f", {n_(err, 'error')}" if err else "") + ".")
         self._sync()
 
     # --- fermeture -----------------------------------------------------------------------------------------
     def closeEvent(self, e) -> None:
         if self.batch:
-            if QMessageBox.question(self, "Image Optimizer", "Un lot est en cours. L'image en cours se termine, "
-                                    "puis l'app se ferme. Quitter ?") != QMessageBox.Yes:
+            if QMessageBox.question(self, "Image Optimizer", "A batch is running. The current image finishes, "
+                                    "then the app closes. Quit?") != QMessageBox.Yes:
                 e.ignore()
                 return
             if self.batch:  # le lot a pu finir pendant la question
