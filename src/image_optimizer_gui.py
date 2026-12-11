@@ -271,9 +271,15 @@ class Item:
         self.angle = 0  # rotation libre en degrés, horaire, −45…45
         self.crop: tuple | None = None  # cadre en fractions de l'image tournée (x0, y0, x1, y1)
         self.done_edit: dict | None = None  # retouche du dernier lot (celle de l'image obtenue)
+        self.last_crop: tuple | None = None  # cadre retiré par Full, que Crop remet
 
     def rotation(self) -> float:
         return self.turns * 90 + self.angle
+
+    def total(self) -> int:
+        """Rotation totale affichée dans le champ des degrés, de −179 à 180."""
+        r = round(self.rotation()) % 360
+        return r - 360 if r > 180 else r
 
     def edit(self) -> dict | None:
         """Retouche passée au moteur (core.apply_edit), ou None."""
@@ -695,7 +701,7 @@ class Editor(QWidget):
         self.rect_v: tuple | None = None  # cadre en pixels de l'aperçu tourné, pendant un glissé
         self.setMouseTracking(True)
         self.setMinimumSize(200, 160)
-        # shortcut: cadre à la souris seulement (rotation, Full image, Reset au clavier) ; mode clavier si demandé
+        # shortcut: cadre à la souris seulement (rotation, Full, Reset au clavier) ; mode clavier si demandé
         self.setFocusPolicy(Qt.ClickFocus)  # Maj / Alt pendant le glissé
 
     def show_image(self, img: QImage | None, text: str = "", item: Item | None = None, editable: bool = False) -> None:
@@ -824,7 +830,7 @@ class Editor(QWidget):
         k = self.item.w / self.img.width() if self.item.w else 1  # pixels de l'aperçu -> pixels de l'image
         tiny = min(x1 - x0, y1 - y0) * sc < 6 or min(x1 - x0, y1 - y0) * k < 8  # un clic, ou moins que le moteur accepte
         if not tiny:
-            self.item.crop = (x0 / vw, y0 / vh, x1 / vw, y1 / vh)  # tiré sur toute l'image : reste un cadre (Full image le retire)
+            self.item.crop = (x0 / vw, y0 / vh, x1 / vw, y1 / vh)  # tiré sur toute l'image : reste un cadre (Full le retire)
         self.update()
         self.changed.emit()
 
@@ -1079,25 +1085,26 @@ class App(QWidget):
         self.angle_slider = QSlider(Qt.Horizontal, minimum=-45, maximum=45, cursor=Qt.PointingHandCursor)
         self.angle_slider.setFixedWidth(140)
         self.angle_slider.setAccessibleName("Free rotation in degrees")
-        self.angle_spin = QSpinBox(minimum=-45, maximum=45, suffix="°")
+        self.angle_spin = QSpinBox(minimum=-180, maximum=180, suffix="°", wrapping=True)  # rotation totale
         self.angle_spin.setButtonSymbols(QSpinBox.NoButtons)  # flèches du clavier et molette
-        self.angle_spin.setFixedWidth(56)
-        self.angle_spin.setAccessibleName("Free rotation in degrees")
-        self.angle_slider.valueChanged.connect(self._angle)
-        self.angle_spin.valueChanged.connect(self._angle)
-        self.crop_btn = self._button("Crop", "crop", self._crop)  # bascule : Crop pose un cadre, Full image le retire
+        self.angle_spin.setFixedWidth(64)
+        self.angle_spin.setToolTip("Total rotation: the 90° buttons add to it, or type a value")
+        self.angle_spin.setAccessibleName("Total rotation in degrees")
+        self.angle_slider.valueChanged.connect(lambda v: self._rotate(self.current.turns * 90 + v) if self.current else None)
+        self.angle_spin.valueChanged.connect(self._rotate)
+        self.crop_btn = self._button("Crop", "crop", self._crop)  # bascule : Crop pose un cadre, Full le retire
         self.crop_btn.setToolTip("Drag to crop · Shift: ratio · Alt: from center")
-        self.reset_btn = self._button("Reset", "arrow-back-up", self._reset)
-        self.reset_btn.setToolTip("Remove rotation and crop")
+        self.reset_btn = self._button("", "arrow-back-up", lambda: self._rotate(0))
+        self.reset_btn.setToolTip("Reset rotation to 0°")
+        self.reset_btn.setAccessibleName("Reset rotation to 0 degrees")
         self.crop_hint = Elided("")  # seulement « Editing is off while a batch runs »
         self.crop_hint.setProperty("muted", True)
         self.crop_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         angle = self._muted("Angle")
-        for w in (self.rot_left, self.rot_right, angle, self.angle_slider, self.angle_spin):
+        for w in (self.rot_left, self.rot_right, angle, self.angle_slider, self.angle_spin, self.reset_btn):
             row.addWidget(w)
         row.addSpacing(8)
         row.addWidget(self.crop_hint, 1)
-        row.addWidget(self.reset_btn)
         row.addWidget(self.crop_btn)
         return self.edit_box
 
@@ -1112,21 +1119,21 @@ class App(QWidget):
         on, it = self._editable(), self.current
         for w in (self.rot_left, self.rot_right, self.angle_slider, self.angle_spin, self.crop_btn, self.reset_btn):
             w.setEnabled(on)
-        for w in (self.angle_slider, self.angle_spin):
+        for w, v in ((self.angle_slider, round(it.angle) if it else 0), (self.angle_spin, it.total() if it else 0)):
             w.blockSignals(True)
-            w.setValue(round(it.angle) if it else 0)
+            w.setValue(v)
             w.blockSignals(False)
         cropped = bool(it and it.crop)
-        self.crop_btn.setText("Full image" if cropped else "Crop")
-        fm = self.crop_btn.fontMetrics()  # même place pour les deux textes : Reset ne bouge pas à la bascule
+        self.crop_btn.setText("Full" if cropped else "Crop")
+        fm = self.crop_btn.fontMetrics()  # même place pour les deux textes : la barre ne bouge pas à la bascule
         pad = self.crop_btn.sizeHint().width() - fm.horizontalAdvance(self.crop_btn.text())
-        self.crop_btn.setMinimumWidth(pad + fm.horizontalAdvance("Full image"))
+        self.crop_btn.setMinimumWidth(pad + max(fm.horizontalAdvance(t) for t in ("Crop", "Full")))
         self.crop_btn.setProperty("icon_name", "arrows-maximize" if cropped else "crop")
         self.crop_btn.setAccessibleName("Back to the full image" if cropped else "Crop the image")
-        self.crop_btn.setEnabled(on and (cropped or crop_box(it) is not None))  # image trop petite : pas de cadre
-        self.reset_btn.setEnabled(on and bool(it and it.edit()))
+        self.crop_btn.setEnabled(on and (cropped or bool(it.last_crop) or crop_box(it) is not None))  # trop petite : non
+        self.reset_btn.setEnabled(on and bool(it and it.rotation() % 360))
         self.crop_hint.setText("Editing is off while a batch runs" if self.busy() else "")
-        self.apply_icons()  # icônes grisées ou non, Crop / Full image
+        self.apply_icons()  # icônes grisées ou non, Crop / Full
 
     def _edited(self) -> None:
         """Rotation ou cadre changé : l'aperçu, la ligne de chiffres et la barre suivent ; un résultat déjà écrit
@@ -1138,24 +1145,30 @@ class App(QWidget):
 
     def _turn(self, step: int) -> None:
         if self._editable():
-            self.current.turns = (self.current.turns + step) % 4
-            self.current.crop = None  # le cadre ne correspond plus à l'image tournée
-            self._edited()
+            self._rotate(self.current.total() + 90 * step)
 
-    def _angle(self, v: int) -> None:
-        if self._editable() and v != self.current.angle:
-            self.current.angle, self.current.crop = v, None
+    def _rotate(self, total: int) -> None:
+        """Rotation totale (boutons 90°, champ des degrés, curseur, Reset) : découpée en quarts de tour et angle libre
+        de −45 à 45 ; le cadre, qui ne correspond plus à l'image tournée, est retiré et oublié."""
+        it = self.current
+        if not self._editable():
+            return
+        q = round(total / 90)
+        turns, angle = q % 4, total - q * 90
+        if (turns, angle) != (it.turns, it.angle):
+            it.turns, it.angle, it.crop, it.last_crop = turns, angle, None, None
             self._edited()
+        else:
+            self._sync_edit()  # 180 tapé sur −180 : même rotation, champ remis d'accord
 
     def _crop(self) -> None:
-        """Crop : un cadre à 10 % des bords, à tirer ensuite ; Full image : cadre retiré, image entière."""
+        """Crop : remet le dernier cadre de l'image, sinon pose le cadre par défaut ; Full : retire le cadre (gardé)."""
         if self._editable():
-            self.current.crop = None if self.current.crop else crop_box(self.current)
-            self._edited()
-
-    def _reset(self) -> None:
-        if self._editable():
-            self.current.turns, self.current.angle, self.current.crop = 0, 0, None
+            it = self.current
+            if it.crop:
+                it.last_crop, it.crop = it.crop, None
+            else:
+                it.crop = it.last_crop or crop_box(it)
             self._edited()
 
     def _caption_row(self) -> QHBoxLayout:
@@ -1428,7 +1441,7 @@ class App(QWidget):
 
     def apply_icons(self) -> None:
         for b, name in self.themed:
-            name = b.property("icon_name") or name  # bouton qui change d'icône (Crop / Full image)
+            name = b.property("icon_name") or name  # bouton qui change d'icône (Crop / Full)
             col = T["on"] if b.objectName() == "go" and b.isEnabled() else T["mu"] if (b.property("flat") or not b.isEnabled()) else T["tx"]
             b.setIcon(icon(name, col))
 
