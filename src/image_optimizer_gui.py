@@ -267,6 +267,7 @@ class Item:
         self.turns = 0  # quarts de tour horaires (boutons 90°)
         self.angle = 0  # rotation libre en degrés, horaire, −45…45
         self.crop: tuple | None = None  # cadre en fractions de l'image tournée (x0, y0, x1, y1)
+        self.done_edit: dict | None = None  # retouche du dernier lot (celle de l'image obtenue)
 
     def rotation(self) -> float:
         return self.turns * 90 + self.angle
@@ -604,11 +605,11 @@ def drag_rect(start: tuple, mode: str, dx: float, dy: float, w: float, h: float,
     return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
 
 
-def edited(img: QImage, it: Item) -> QImage:
-    """L'aperçu avec la retouche de l'image (pour Compare, en face de l'image obtenue)."""
-    out = img.transformed(QTransform().rotate(it.rotation()), Qt.SmoothTransformation) if it.rotation() % 360 else img
-    if it.crop:
-        x0, y0, x1, y1 = it.crop
+def edited(img: QImage, edit: dict) -> QImage:
+    """L'aperçu avec une retouche (pour Compare : celle du lot, en face de l'image obtenue)."""
+    out = img.transformed(QTransform().rotate(edit["rotate"]), Qt.SmoothTransformation) if edit["rotate"] else img
+    if edit.get("crop"):
+        x0, y0, x1, y1 = edit["crop"]
         w, h = out.width(), out.height()
         out = out.copy(round(x0 * w), round(y0 * h), max(1, round((x1 - x0) * w)), max(1, round((y1 - y0) * h)))
     return out
@@ -639,12 +640,13 @@ class Editor(QWidget):
         self.rect_v: tuple | None = None  # cadre en pixels de l'aperçu tourné, pendant un glissé
         self.setMouseTracking(True)
         self.setMinimumSize(200, 160)
+        # shortcut: cadre à la souris seulement (rotation, Full image, Reset au clavier) ; mode clavier si demandé
         self.setFocusPolicy(Qt.ClickFocus)  # Maj / Alt pendant le glissé
 
     def show_image(self, img: QImage | None, text: str = "", item: Item | None = None, editable: bool = False) -> None:
+        if item is not self.item or not editable:  # un glissé commencé sur une autre image ne s'y écrit pas
+            self.drag = self.rect_v = None
         self.img, self.text, self.item, self.editable = img, text, item, editable
-        if not editable:
-            self.drag = None
         self.setAccessibleName("Image preview" + (", drag on the image to crop" if editable else ""))
         self.update()
 
@@ -1044,7 +1046,8 @@ class App(QWidget):
 
     def _editable(self) -> bool:
         it = self.current
-        return bool(it) and it in self.items and not self.busy() and not self.summary and self.tab == "preview"
+        return (bool(it) and it in self.items and not self.busy() and not self.summary and self.tab == "preview"
+                and isinstance(self.pics.get((it.key, "src")), QImage))  # pas à l'aveugle (Loading…, illisible)
 
     def _sync_edit(self) -> None:
         """Barre de retouche d'accord avec l'image choisie."""
@@ -1516,8 +1519,8 @@ class App(QWidget):
             self.stack.setCurrentIndex(3)
             if it.state == "done":
                 out = self._pic(it, "out")
-                if isinstance(src, QImage) and it.edit():  # l'avant retouché, en face de l'image obtenue
-                    src = edited(src, it)
+                if isinstance(src, QImage) and it.done_edit:  # l'avant retouché comme au lot, en face de l'image obtenue
+                    src = edited(src, it.done_edit)
                 self.curtain.show_pair(src if isinstance(src, QImage) else None,
                                        out if isinstance(out, QImage) else None,
                                        (f"Before · {kb0(it.kb)}", f"After · {kb0(it.result['size_kb'])}"),
@@ -1532,7 +1535,10 @@ class App(QWidget):
         r = it.result
         self.cap_name.setText(Path(r["output"]).name if r.get("output") else it.path.name)
         if it.state == "done":
-            self.cap_px.setText(f"{r['before']['width']}×{r['before']['height']} → {r['width']}×{r['height']}")
+            pending = it.edit_text() + " (Redo to apply)" if it.edit() != it.done_edit else ""
+            self.cap_px.setText(" · ".join(x for x in (
+                f"{r['before']['width']}×{r['before']['height']} → {r['width']}×{r['height']}",
+                pending if it.edit() else "edit removed (Redo to apply)" if pending else "") if x))
             self.cap_kb.setText(f"{kb0(it.kb)} → {kb0(r['size_kb'])}")
             self.cap_gain.setText(gain(it.kb, r["size_kb"]))
             self.cap_gain.setStyleSheet(f"color: {T['ok'] if r['size_kb'] <= it.kb else T['g']}; font-weight: 700")
@@ -1639,6 +1645,8 @@ class App(QWidget):
             it.card.refresh()
         b = Batch([it.path for it in self.batch_items], self.out_dir(), self.originals(), max_w, self.conf["format"],
                   [it.edit() for it in self.batch_items])
+        for it in self.batch_items:
+            it.done_edit = it.edit()
         b.sig.step.connect(self._step)
         b.sig.end.connect(self._end)
         self.batch = b
