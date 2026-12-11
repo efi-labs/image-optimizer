@@ -63,9 +63,9 @@ mode de Windows.
 7. **Le centre a trois onglets** :
    - **Preview** : l'image en cours, ou celle dont on a cliqué la carte, avec sa taille en pixels et son
      poids avant → après. Avant de lancer le lot, on peut y **retoucher l'image choisie** :
-     - **tourner** : les boutons à gauche et à droite ajoutent un quart de tour, le curseur **Angle** tourne
-       finement de −45° à 45°, et le champ des degrés montre la rotation totale (on peut aussi la taper) ; le
-       bouton juste après le champ la remet à 0° ;
+     - **tourner** : le curseur **Angle** et le champ des degrés règlent la même rotation totale, de −179° à
+       180° (on peut aussi la taper) ; les boutons à gauche et à droite y ajoutent ou retirent un quart de tour,
+       et le bouton juste après le champ la remet à 0° ;
      - **recadrer** : **Crop** pose un cadre à tirer sur l'image (**Maj** garde le rapport, **Alt** tire depuis
        le centre, le cadre reste dans l'image ; ces touches sont rappelées au survol du bouton). Le bouton
        devient **Full**, qui revient à l'image entière ; un nouveau clic sur **Crop** remet le cadre d'avant.
