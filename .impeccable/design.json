@@ -1,0 +1,214 @@
+{
+ "schemaVersion": 2,
+ "generatedAt": "2026-12-11T01:38:54",
+ "title": "Design System: Image Optimizer",
+ "extensions": {
+  "colorMeta": {
+   "ardoise-accent": {
+    "role": "primary",
+    "displayName": "Bleu ciel Ardoise"
+   },
+   "clair-accent": {
+    "role": "primary",
+    "displayName": "Bleu Windows Clair"
+   },
+   "ardoise-accent-texte": {
+    "role": "primary",
+    "displayName": "Accent en texte Ardoise"
+   },
+   "clair-accent-texte": {
+    "role": "primary",
+    "displayName": "Accent en texte Clair (assombri pour 4,5:1)"
+   },
+   "ardoise-gain": {
+    "role": "secondary",
+    "displayName": "Vert du gain Ardoise"
+   },
+   "clair-gain": {
+    "role": "secondary",
+    "displayName": "Vert du gain Clair (assombri pour 4,5:1)"
+   },
+   "ardoise-alerte": {
+    "role": "secondary",
+    "displayName": "Ambre d'alerte"
+   },
+   "clair-alerte": {
+    "role": "secondary",
+    "displayName": "Rouge d'alerte (assombri pour 4,5:1)"
+   },
+   "ardoise-creux": {
+    "role": "neutral",
+    "displayName": "Creux Ardoise"
+   },
+   "ardoise-fond": {
+    "role": "neutral",
+    "displayName": "Fond Ardoise"
+   },
+   "ardoise-panneau": {
+    "role": "neutral",
+    "displayName": "Panneau Ardoise"
+   },
+   "ardoise-trait": {
+    "role": "neutral",
+    "displayName": "Trait Ardoise"
+   },
+   "ardoise-texte-doux": {
+    "role": "neutral",
+    "displayName": "Texte doux Ardoise"
+   },
+   "ardoise-texte": {
+    "role": "neutral",
+    "displayName": "Texte Ardoise"
+   },
+   "ardoise-sur-accent": {
+    "role": "neutral",
+    "displayName": "Sur accent Ardoise"
+   },
+   "clair-creux": {
+    "role": "neutral",
+    "displayName": "Creux Clair"
+   },
+   "clair-fond": {
+    "role": "neutral",
+    "displayName": "Fond Clair"
+   },
+   "clair-panneau": {
+    "role": "neutral",
+    "displayName": "Panneau Clair"
+   },
+   "clair-trait": {
+    "role": "neutral",
+    "displayName": "Trait Clair"
+   },
+   "clair-texte-doux": {
+    "role": "neutral",
+    "displayName": "Texte doux Clair"
+   },
+   "clair-texte": {
+    "role": "neutral",
+    "displayName": "Texte Clair"
+   },
+   "clair-sur-accent": {
+    "role": "neutral",
+    "displayName": "Sur accent Clair"
+   }
+  },
+  "typographyMeta": {
+   "body": {
+    "displayName": "Corps",
+    "purpose": "Boutons, champs, noms des cartes."
+   },
+   "label": {
+    "displayName": "Étiquette",
+    "purpose": "Sections, poids, états, messages."
+   },
+   "action": {
+    "displayName": "Action",
+    "purpose": "Optimiser, Ouvrir le dossier, choix cochés."
+   },
+   "depot": {
+    "displayName": "Dépôt",
+    "purpose": "Titre de la zone de dépôt."
+   },
+   "bilan-titre": {
+    "displayName": "Bilan",
+    "purpose": "Poids avant → après en fin de lot."
+   },
+   "bilan-gain": {
+    "displayName": "Gain du bilan",
+    "purpose": "Gain en % et en Ko, en vert."
+   }
+  },
+  "shadows": [],
+  "motion": [],
+  "breakpoints": []
+ },
+ "components": [
+  {
+   "name": "Optimiser",
+   "kind": "button",
+   "refersTo": "button-primary",
+   "description": "Le bouton plein : lance le lot.",
+   "html": "<button class=\"ds-go\">Optimiser 7 images</button>",
+   "css": ".ds-go{background:#3fb6ff;color:#0b0e14;font:700 13px 'Segoe UI',sans-serif;border:2px solid #3fb6ff;border-radius:6px;padding:7px;width:204px}.ds-go:focus-visible{border-color:#e6edf7;outline:none}.ds-go:disabled{background:#253041;color:#8b97ab;border-color:#253041}"
+  },
+  {
+   "name": "Bouton",
+   "kind": "button",
+   "refersTo": "button",
+   "description": "Fichiers, Dossier, Sortie, Refaire.",
+   "html": "<button class=\"ds-btn\">Fichiers</button>",
+   "css": ".ds-btn{background:transparent;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:6px;padding:6px 12px}.ds-btn:hover,.ds-btn:focus-visible{border-color:#3fb6ff;outline:none}"
+  },
+  {
+   "name": "Tailles",
+   "kind": "chip",
+   "refersTo": "taille-selected",
+   "description": "Six tailles en grille de deux ; la choisie pleine.",
+   "html": "<div class=\"ds-sz\"><button>Classic  800</button><button class=\"on\">HD  1280</button></div>",
+   "css": ".ds-sz{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:204px}.ds-sz button{background:transparent;color:#8b97ab;font:400 12px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:4px;padding:3px 2px}.ds-sz .on{background:#3fb6ff;color:#0b0e14;font-weight:700;border-color:#3fb6ff}"
+  },
+  {
+   "name": "Champ",
+   "kind": "input",
+   "refersTo": "input",
+   "description": "Chemins collés, largeur personnalisée.",
+   "html": "<input class=\"ds-in\" placeholder=\"Colle un chemin\">",
+   "css": ".ds-in{background:#0b0e14;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:6px;padding:6px 8px}.ds-in:focus{border-color:#3fb6ff;outline:none}"
+  },
+  {
+   "name": "Carte de la file",
+   "kind": "card",
+   "refersTo": "carte",
+   "description": "Vignette, nom, poids avant → après, gain.",
+   "html": "<div class=\"ds-card\"><span class=\"th\"></span><div><div>frieren.webp</div><div class=\"mu\">133 Ko → 59 Ko</div><div class=\"ok\">−55 %</div></div></div>",
+   "css": ".ds-card{display:flex;gap:8px;align-items:center;width:188px;height:48px;padding:6px 8px;border:1px solid #3fb6ff;border-radius:6px;background:#0b0e14;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif}.ds-card .th{width:44px;height:44px;border-radius:4px;background:#253041}.ds-card .mu{color:#8b97ab;font-size:12px}.ds-card .ok{color:#4fd1a5;font-size:12px;font-weight:700}"
+  },
+  {
+   "name": "Zone de dépôt",
+   "kind": "custom",
+   "refersTo": null,
+   "description": "Centre quand la file est vide.",
+   "html": "<div class=\"ds-drop\"><b>Dépose des images ou un dossier</b><span>JPG, PNG, WebP, GIF, BMP, TIFF</span></div>",
+   "css": ".ds-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:360px;height:180px;border:2px dashed #3fb6ff;border-radius:12px;background:rgb(63 182 255/.06);color:#e6edf7;font:700 15px 'Segoe UI',sans-serif}.ds-drop span{color:#8b97ab;font:400 12px 'Segoe UI',sans-serif}"
+  }
+ ],
+ "narrative": {
+  "northStar": "L'établi du lot",
+  "overview": "Poste de travail de la famille Video Clip : entrée en haut, image au centre, réglages à droite, file en cartes en bas. Plat, traits fins, accent sur l'action, vert sur le gain.",
+  "keyCharacteristics": [
+   "Une fenêtre, quatre zones fixes",
+   "Plat, aucune ombre",
+   "Accent = action et sélection ; vert = gain ; alerte = attention",
+   "Une seule police système",
+   "Icônes Tabler"
+  ],
+  "rules": [
+   {
+    "name": "La règle de l'accent qui agit",
+    "body": "L'accent ne se pose que sur une action ou une sélection.",
+    "section": "colors"
+   },
+   {
+    "name": "La règle du vert qui compte",
+    "body": "Le vert ne dit que « poids gagné » ; un fichier qui grossit passe en couleur d'alerte.",
+    "section": "colors"
+   },
+   {
+    "name": "La règle du plat",
+    "body": "Rien ne flotte : ton et trait, jamais d'ombre.",
+    "section": "elevation"
+   }
+  ],
+  "dos": [
+   "Do vérifier tout texte coloré à 4,5:1 sur le panneau et le creux, dans les deux thèmes.",
+   "Do garder des libellés de 1 à 3 mots, l'explication en infobulle.",
+   "Do garder Vider loin d'Optimiser."
+  ],
+  "donts": [
+   "Don't ajouter d'ombre, de dégradé ou de flou.",
+   "Don't mettre du vert ailleurs que sur un gain.",
+   "Don't ajouter une deuxième police."
+  ]
+ }
+}

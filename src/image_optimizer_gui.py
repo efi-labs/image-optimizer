@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QFont, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
@@ -30,9 +30,11 @@ SIZE_NAMES = {k: v.split(" (")[0] for k, v in core.PRESET_LABELS.items()}  # « 
 # Couleurs de docs/propositions-interface.html (objet C) : sombre « Ardoise » et clair, comme Video Clip.
 THEMES = {
     "ardoise": {"bg": "#10141c", "pn": "#161b25", "dk": "#0b0e14", "ln": "#253041", "mu": "#8b97ab",
-                "ac": "#3fb6ff", "on": "#0b0e14", "tx": "#e6edf7", "g": "#ffb547", "ok": "#4fd1a5"},
+                "ac": "#3fb6ff", "on": "#0b0e14", "tx": "#e6edf7", "g": "#ffb547", "ok": "#4fd1a5",
+                "at": "#3fb6ff"},
     "clair": {"bg": "#f5f5f7", "pn": "#ffffff", "dk": "#e6e6eb", "ln": "#dcdce2", "mu": "#62626a",
-              "ac": "#2f6fed", "on": "#ffffff", "tx": "#1a1a1c", "g": "#e5484d", "ok": "#16875c"},
+              "ac": "#2f6fed", "on": "#ffffff", "tx": "#1a1a1c", "g": "#b7393d", "ok": "#12744f",
+              "at": "#285fcb"},  # g, ok, at : assombris pour 4,5:1 sur le fond gris (page : #e5484d, #16875c)
 }
 T = dict(THEMES["ardoise"])  # thème en cours, lu par les widgets dessinés à la main
 DEFAULTS = {"theme": None, "preset": "hd", "width": 1000, "format": "webp", "out": "", "keep_orig": False}
@@ -334,7 +336,7 @@ class Picture(QWidget):
         p.drawImage(QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h), self.img)
 
 
-STATES = {"wait": ("clock", "mu", "en attente"), "now": ("loader-2", "ac", "en cours"),
+STATES = {"wait": ("clock", "mu", "en attente"), "now": ("loader-2", "at", "en cours"),
           "done": ("circle-check", "ok", ""), "error": ("alert-triangle", "g", "erreur")}
 
 
@@ -387,7 +389,7 @@ class Card(QFrame):
     def refresh(self) -> None:
         it, r = self.item, self.item.result
         out = Path(r["output"]).name if r.get("output") else it.path.name
-        self.name.setText(out)
+        self.name.setText(QFontMetrics(self.name.font()).elidedText(out, Qt.ElideMiddle, 130))  # l'extension reste lisible
         self.name.setToolTip(f"{it.path}\n→ {r['output']}" if r.get("output") else str(it.path))
         self.setAccessibleName(out)
         if it.state == "done":
@@ -559,7 +561,7 @@ class App(QWidget):
         self.cap_px, self.cap_kb = self._muted(""), self._muted("")
         self.cap_gain = QLabel()
         for w in (self.cap_name, self.cap_px, self.cap_kb, self.cap_gain):
-            row.addWidget(w)
+            row.addWidget(w, 0, Qt.AlignBaseline)  # tailles différentes : même ligne de base
         row.addStretch(1)
         lay.addLayout(row)
         return page
@@ -578,11 +580,10 @@ class App(QWidget):
         self.sum_detail.setWordWrap(True)
         self.sum_folder = self._muted("")
         self.sum_folder.setAlignment(Qt.AlignCenter)
-        self.sum_errors = self._muted("")
-        self.sum_errors.setAlignment(Qt.AlignCenter)
-        self.sum_errors.setWordWrap(True)
-        for w in (self.sum_icon, self.sum_big, self.sum_gain, self.sum_detail, self.sum_folder, self.sum_errors):
+        self.sum_errors = self._muted("")  # liste à gauche (pas de paragraphe centré), bloc centré
+        for w in (self.sum_icon, self.sum_big, self.sum_gain, self.sum_detail, self.sum_folder):
             lay.addWidget(w)
+        lay.addWidget(self.sum_errors, 0, Qt.AlignHCenter)
         lay.insertSpacing(4, 6)
         lay.addStretch(1)
         return page
@@ -923,11 +924,11 @@ class App(QWidget):
         it = self.current
         if not self.preview or self.preview[0] is not it:
             self.preview = (it, None)
-            self.picture.show_image(None, "")
             self.previews.clear()
             self.previews.start(Preview(it, self.sig))
         img = self.preview[1]
-        self.picture.show_image(img if isinstance(img, QImage) else None, img if isinstance(img, str) else "")
+        self.picture.show_image(img if isinstance(img, QImage) else None,
+                                img if isinstance(img, str) else "Chargement…")
         r = it.result
         self.cap_name.setText(Path(r["output"]).name if r.get("output") else it.path.name)
         if it.state == "done":
@@ -996,6 +997,7 @@ class App(QWidget):
         if self.busy():
             return
         for it in self.items:
+            it.card.setParent(None)  # retirée tout de suite de la file
             it.card.deleteLater()
         self.items, self.batch_items, self.current, self.summary, self.preview = [], [], None, False, None
         self.say("File vidée.")

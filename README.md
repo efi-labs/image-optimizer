@@ -12,7 +12,7 @@ Tout se fait sur le PC : aucune connexion, aucun compte, aucune clé.
 ## Télécharger
 
 [**ImageOptimizer.exe**](https://github.com/efi-labs/image-optimizer/releases/latest/download/ImageOptimizer.exe)
-(Windows 10 et 11, environ 19 Mo, rien à installer). Toutes les versions sont sur la page
+(Windows 10 et 11, environ 44 Mo, rien à installer). Toutes les versions sont sur la page
 [Releases](https://github.com/efi-labs/image-optimizer/releases).
 
 L'exe n'est pas signé : au premier lancement, Windows SmartScreen peut afficher « Windows a protégé votre
@@ -21,22 +21,35 @@ lancez l'outil depuis le code source (voir plus bas).
 
 ## Utiliser l'interface
 
-1. **Image(s), GIF ou dossier** : **Fichiers…** pour choisir une ou plusieurs images, **Dossier…** pour
-   prendre toutes les images d'un dossier. On peut aussi coller des chemins séparés par `;`.
-2. **Taille** : la largeur maximale, selon l'usage de l'image.
-3. **Format** : **WebP** (recommandé), ou **Garder le format** d'origine (JPEG, PNG ou GIF optimisé).
-4. **Dossier de sortie** : vide, chaque image optimisée va dans le dossier de son original, avec `_optimized`
-   à la fin du nom (`D:\Photos\cover.jpg` → `D:\Photos\cover_optimized.webp`). Un dossier choisi garde les
-   noms d'origine. Deux images qui donneraient le même fichier ne s'écrasent pas : la 2e reçoit `-2`. Les
-   fichiers `*_optimized` d'un dossier ajouté sont laissés de côté, pour ne pas réoptimiser un résultat.
-5. **Garder un original HD** (option) : une copie WebP de haute qualité, à la taille d'origine plafonnée à
-   1920 px, dans le dossier choisi. Ce dossier est retenu pour la fois suivante.
-6. **Optimiser** : la barre avance image par image. Le journal donne, pour chaque image, la largeur et le
-   poids avant et après, puis le gain total.
+Une seule fenêtre : les images arrivent en haut, la zone de travail est au centre, les réglages à droite avec
+le bouton **Optimiser**, et la file des images en cartes en bas. Mode sombre (Ardoise) ou clair, avec la
+bascule soleil/lune en haut à droite ; au premier lancement, l'outil suit le mode de Windows.
 
-Une image illisible n'arrête pas le lot : elle est signalée dans le journal, et les autres sont traitées.
-Un dossier qui ferait écraser une image du lot (sortie = dossier d'une source `.webp`, ou originaux = sortie)
-est refusé. Chaque fichier est écrit sous un nom temporaire puis renommé : jamais de fichier à moitié écrit.
+1. **Ajouter des images** : **Fichiers** ou **Dossier**, un glisser-déposer sur la fenêtre, ou des chemins
+   collés dans la barre du haut (séparés par `;`, puis Entrée). Une image déjà dans la file n'est pas ajoutée
+   deux fois ; un chemin introuvable ou un fichier d'un autre format est signalé en bas de la fenêtre.
+2. **Taille max** : la largeur maximale selon l'usage de l'image (HD par défaut), ou **Personnalisée…**.
+3. **Format** : **WebP** (recommandé), ou **D'origine** (JPEG, PNG ou GIF optimisé).
+4. **Sortie** : par défaut, chaque image optimisée va dans le dossier de son original, avec `_optimized` à la
+   fin du nom (`D:\Photos\cover.jpg` → `D:\Photos\cover_optimized.webp`). Un dossier choisi garde les noms
+   d'origine ; la croix revient au réglage par défaut. Deux images qui donneraient le même fichier ne
+   s'écrasent pas : la 2e reçoit `-2`. Les fichiers `*_optimized` d'un dossier ajouté sont laissés de côté,
+   pour ne pas réoptimiser un résultat.
+5. **Original HD** (option) : garde aussi une copie WebP de haute qualité, à la taille d'origine plafonnée à
+   1920 px, dans le dossier `originals` à côté de l'exe. Ces copies sont **gardées 7 jours**, puis effacées
+   au lancement suivant ; **Ouvrir** montre ce dossier.
+6. **Optimiser** : la file est traitée en fond, image par image. Chaque carte passe de « en attente » à
+   « en cours », puis donne son poids avant → après et son gain. Au centre, l'image en cours, ou celle dont on
+   a cliqué la carte, avec sa taille en pixels et son poids avant → après.
+7. **Fin du lot** : le bilan s'affiche au centre (poids total avant → après, gain, erreurs, dossier).
+   **Ouvrir le dossier** l'ouvre, **Refaire** relance toute la file avec les réglages du moment, **Vider**
+   vide la file.
+
+Une image illisible n'arrête pas le lot : sa carte passe en erreur (le message est dans l'infobulle), et les
+autres sont traitées. Un dossier qui ferait écraser une image du lot (sortie = dossier d'une source `.webp`,
+ou sortie dans le dossier des originaux) est refusé : Optimiser se grise et une ligne dit pourquoi. Chaque
+fichier est écrit sous un nom temporaire puis renommé : jamais de fichier à moitié écrit. Fermer la fenêtre
+pendant un lot demande confirmation ; l'image en cours se termine avant la fermeture.
 
 ### Tailles
 
@@ -107,7 +120,8 @@ uv run src/image_optimizer.py --selftest
 uv run src/image_optimizer_gui.py
 ```
 
-Construire l'exe (PyInstaller, un seul fichier, avec son icône et un raccourci dans le menu Démarrer) :
+Construire l'exe (PyInstaller, un seul fichier ; l'icône est tirée du logo `src/image_optimizer.svg`, et un raccourci
+est posé dans le menu Démarrer) :
 
 ```powershell
 uv run src/build_exe.py
@@ -118,10 +132,14 @@ uv run src/build_exe.py
 | Fichier | Rôle |
 |---|---|
 | `src/image_optimizer.py` | le moteur et la ligne de commande |
-| `src/image_optimizer_gui.py` | l'interface (Tkinter) |
+| `src/image_optimizer_gui.py` | l'interface (PySide6) |
 | `src/build_exe.py` | construit `ImageOptimizer.exe` et le raccourci du menu Démarrer |
-| `src/image_optimizer.ico` | l'icône |
+| `src/image_optimizer.svg` | le logo, qui fait foi |
+| `src/image_optimizer.ico` | l'icône, tirée du logo par `build_exe.py` |
+| `src/icons/` | les icônes de l'interface ([Tabler Icons](https://tabler.io/icons), MIT, voir `THIRD_PARTY.md`) |
+| `DESIGN.md` | couleurs, polices et composants de l'interface |
 | `docs/interface.png` | la capture de ce README |
 
-Le seul réglage gardé, le dossier des originaux HD, est dans `%APPDATA%\ImageOptimizer\settings.json`, hors
-du dépôt.
+Les réglages (mode, taille, format, sortie, Original HD) sont gardés dans
+`%APPDATA%\ImageOptimizer\settings.json`, hors du dépôt. Les originaux HD de l'interface vont dans `originals\`
+à côté de l'exe (ou à la racine du dépôt quand on lance le script), ignoré par git et vidé après 7 jours.
