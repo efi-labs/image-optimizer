@@ -73,7 +73,7 @@ def oriented_size(img: Image.Image) -> tuple[int, int]:
 
 def analyze(path: Path) -> dict:
     with Image.open(path) as img:
-        n_frames = getattr(img, "n_frames", 1)
+        n_frames = getattr(img, "n_frames", 1) if img.format != "MPO" else 1  # MPO (téléphone) : la photo, pas la 2e vue
         size_kb = round(path.stat().st_size / 1024, 1)
         w, h = oriented_size(img)
         info = {
@@ -99,13 +99,19 @@ def _resized(frame: Image.Image, max_w: int) -> Image.Image:
     return frame if size == frame.size else frame.resize(size, Image.LANCZOS)
 
 
+def upright(img: Image.Image) -> Image.Image:
+    """Orientation EXIF appliquée ; sans orientation, l'image telle quelle (pas de copie)."""
+    return ImageOps.exif_transpose(img) if img.getexif().get(0x0112, 1) != 1 else img
+
+
 def apply_edit(frame: Image.Image, edit: dict | None) -> Image.Image:
     """Retouche de l'interface : rotation en degrés dans le sens horaire, puis cadre en fractions (x0, y0, x1, y1)
     de l'image tournée. Rotation libre : l'image grandit pour tout garder, les coins vides sont transparents
     (blancs en JPEG, voir save_still)."""
     if not edit:
         return frame
-    rot = edit.get("rotate", 0) % 360
+    rot = round(float(edit.get("rotate", 0)), 2) % 360  # 89.9999 (arrondi) : un vrai quart de tour
+    opaque = not has_alpha(frame)
     if rot:
         quarter = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
         if rot in quarter:  # quart de tour : exact, sans coins ni flou
@@ -113,15 +119,22 @@ def apply_edit(frame: Image.Image, edit: dict | None) -> Image.Image:
         else:
             frame = frame.convert("RGBA").rotate(-rot, Image.BICUBIC, expand=True, fillcolor=(0, 0, 0, 0))
     if edit.get("crop"):
-        x0, y0, x1, y1 = edit["crop"]
+        x0, x1 = sorted(min(max(float(v), 0.0), 1.0) for v in edit["crop"][0::2])  # borné à l'image, remis dans l'ordre
+        y0, y1 = sorted(min(max(float(v), 0.0), 1.0) for v in edit["crop"][1::2])
         w, h = frame.size
-        l, t = min(round(x0 * w), w - 1), min(round(y0 * h), h - 1)
-        frame = frame.crop((l, t, max(round(x1 * w), l + 1), max(round(y1 * h), t + 1)))
+        box = (round(x0 * w), round(y0 * h), round(x1 * w), round(y1 * h))
+        if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+            raise ValueError("crop too small (under 8 px)")
+        frame = frame.crop(box)
+        if opaque and frame.mode == "RGBA":  # cadre pris dans l'image tournée : un liseré de coin n'en fait pas une image transparente
+            hist = frame.getchannel("A").histogram()
+            if hist[255] >= 0.999 * frame.width * frame.height:
+                frame = frame.convert("RGB")
     return frame
 
 
 def save_still(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int, edit: dict | None = None) -> None:
-    img = apply_edit(ImageOps.exif_transpose(img), edit)  # photo de téléphone : redressée avant tout
+    img = apply_edit(upright(img), edit)  # photo de téléphone : redressée avant tout
     alpha = has_alpha(img)
     frame = _resized(img.convert("RGBA" if alpha else "RGB"), max_w)
     if fmt == "WEBP":
@@ -142,7 +155,7 @@ def save_animated(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: i
                   edit: dict | None = None) -> dict:
     frames, durations = [], []
     for f in ImageSequence.Iterator(img):
-        frames.append(apply_edit(f.convert("RGBA"), edit))
+        frames.append(apply_edit(upright(f).convert("RGBA"), edit))
         durations.append(f.info.get("duration", 100) or 100)
     step = 1
     if cap_fps:
@@ -419,6 +432,12 @@ def selftest() -> int:
         check("orientation EXIF 6 : redressée (200×400, bande rouge en haut), analyze aussi",
               (r["width"], r["height"]) == (200, 400) and top[0] > 200 and top[2] < 60
               and (r["before"]["width"], r["before"]["height"]) == (200, 400))
+        anim = t / "phone.webp"
+        sides = [pic, Image.new("RGB", (400, 200), (0, 255, 0))]  # deux images différentes : vraiment animé
+        sides[0].save(anim, save_all=True, append_images=sides[1:], duration=100, exif=exif)
+        r = write_one(anim, out / "phone-anim.webp", 1280)
+        check("WebP animé avec orientation 6 : redressé comme analyze le dit",
+              (r["width"], r["height"]) == (200, 400) == (r["before"]["width"], r["before"]["height"]))
         striped = t / "rot.png"
         pic.save(striped)  # bande rouge à gauche
         r = write_one(striped, out / "rot.webp", 1280, edit={"rotate": 90})
@@ -437,6 +456,20 @@ def selftest() -> int:
         with Image.open(r["output"]) as o:
             corner = o.convert("RGB").getpixel((0, 0))
         check("rotation libre 30° en JPEG : coins blancs (pas noirs)", min(corner) > 240)
+        r = write_one(striped, out / "rot-near.webp", 1280, edit={"rotate": 89.9999})
+        check("angle presque droit (89.9999) : quart de tour exact, sans transparence",
+              (r["width"], r["height"]) == (200, 400) and not analyze(Path(r["output"]))["alpha"])
+        r = write_one(striped, out / "crop-out.webp", 1280, edit={"crop": (1.2, -0.5, 0.2, 1.5)})
+        check("cadre hors de l'image et à l'envers : borné et remis dans l'ordre (320×200)",
+              (r["width"], r["height"]) == (320, 200))
+        try:
+            write_one(striped, out / "crop-tiny.webp", 1280, edit={"crop": (0, 0, 1e-4, 1e-4)})
+            tiny = False
+        except ValueError as e:
+            tiny = "too small" in str(e)
+        check("cadre minuscule : refusé", tiny)
+        r = write_one(striped, out / "crop-in.webp", 1280, edit={"rotate": 30, "crop": (0.314, 0.314, 0.686, 0.686)})
+        check("rotation libre, cadre qui frôle un coin vide (liseré de 0,05 %) : sans transparence", not analyze(Path(r["output"]))["alpha"])
         r = write_one(img(t / "crop.png", (400, 200)), out / "crop.webp", 1280,
                       edit={"rotate": 90, "crop": (0, 0.5, 1, 1)})
         check("cadre après rotation : moitié basse de l'image tournée (200×200)", (r["width"], r["height"]) == (200, 200))
