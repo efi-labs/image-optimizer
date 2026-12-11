@@ -62,14 +62,18 @@ mode de Windows.
    « working », puis donne son poids avant → après et son gain.
 7. **Le centre a trois onglets** :
    - **Preview** : l'image en cours, ou celle dont on a cliqué la carte, avec sa taille en pixels et son
-     poids avant → après. Avant de lancer le lot, on peut y **retoucher l'image choisie** : tourner d'un quart
-     de tour (boutons à gauche et à droite), tourner librement de −45° à 45° (**Angle**, curseur ou degrés),
-     et **recadrer** : **Crop** pose un cadre à tirer sur l'image (**Maj** garde le rapport, **Alt** tire depuis
-     le centre, le cadre reste dans l'image ; ces touches sont rappelées au survol du bouton). Le bouton devient
-     alors **Full image**, qui retire le cadre ; **Reset**, à sa gauche, retire tout. Chaque image garde sa
-     retouche jusqu'à l'export ; l'original HD reçoit la même. Après une rotation libre, les coins vides sont
-     transparents (WebP, PNG, GIF) ou blancs (JPEG), sauf si le cadre les laisse dehors (après une rotation libre, **Crop** pose d'emblée le plus grand cadre
-     sans coin vide) ;
+     poids avant → après. Avant de lancer le lot, on peut y **retoucher l'image choisie** :
+     - **tourner** : les boutons à gauche et à droite ajoutent un quart de tour, le curseur **Angle** tourne
+       finement de −45° à 45°, et le champ des degrés montre la rotation totale (on peut aussi la taper) ; le
+       bouton juste après le champ la remet à 0° ;
+     - **recadrer** : **Crop** pose un cadre à tirer sur l'image (**Maj** garde le rapport, **Alt** tire depuis
+       le centre, le cadre reste dans l'image ; ces touches sont rappelées au survol du bouton). Le bouton
+       devient **Full**, qui revient à l'image entière ; un nouveau clic sur **Crop** remet le cadre d'avant.
+       Changer la rotation retire le cadre.
+
+     Chaque image garde sa retouche jusqu'à l'export ; l'original HD reçoit la même. Après une rotation libre,
+     les coins vides sont transparents (WebP, PNG, GIF) ou blancs (JPEG), sauf si le cadre les laisse dehors :
+     **Crop** pose alors d'emblée le plus grand cadre sans coin vide ;
    - **Compare** : la même image avant et après, coupée par un rideau à faire glisser (souris, ou flèches
      gauche / droite) ; le poids de chaque côté est écrit sur l'image ;
    - **Weight** : tout le lot en barres, poids d'origine et poids obtenu, hachuré pour l'image en cours, et

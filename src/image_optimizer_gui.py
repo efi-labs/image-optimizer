@@ -1085,12 +1085,14 @@ class App(QWidget):
         self.angle_slider = QSlider(Qt.Horizontal, minimum=-45, maximum=45, cursor=Qt.PointingHandCursor)
         self.angle_slider.setFixedWidth(140)
         self.angle_slider.setAccessibleName("Free rotation in degrees")
-        self.angle_spin = QSpinBox(minimum=-180, maximum=180, suffix="°", wrapping=True)  # rotation totale
+        self.angle_spin = QSpinBox(minimum=-179, maximum=180, suffix="°", wrapping=True)  # rotation totale
         self.angle_spin.setButtonSymbols(QSpinBox.NoButtons)  # flèches du clavier et molette
+        self.angle_spin.setKeyboardTracking(False)  # valeur tapée prise à Entrée ou en sortant, pas à chaque chiffre
         self.angle_spin.setFixedWidth(64)
         self.angle_spin.setToolTip("Total rotation: the 90° buttons add to it, or type a value")
         self.angle_spin.setAccessibleName("Total rotation in degrees")
-        self.angle_slider.valueChanged.connect(lambda v: self._rotate(self.current.turns * 90 + v) if self.current else None)
+        self.angle_slider.valueChanged.connect(  # angle fin : les quarts de tour ne bougent pas (pas de saut à ±45)
+            lambda v: self._set_rotation(self.current.turns, v) if self.current else None)
         self.angle_spin.valueChanged.connect(self._rotate)
         self.crop_btn = self._button("Crop", "crop", self._crop)  # bascule : Crop pose un cadre, Full le retire
         self.crop_btn.setToolTip("Drag to crop · Shift: ratio · Alt: from center")
@@ -1145,16 +1147,20 @@ class App(QWidget):
 
     def _turn(self, step: int) -> None:
         if self._editable():
-            self._rotate(self.current.total() + 90 * step)
+            self._set_rotation(self.current.turns + step, self.current.angle)  # l'angle fin reste
 
     def _rotate(self, total: int) -> None:
-        """Rotation totale (boutons 90°, champ des degrés, curseur, Reset) : découpée en quarts de tour et angle libre
-        de −45 à 45 ; le cadre, qui ne correspond plus à l'image tournée, est retiré et oublié."""
+        """Rotation totale (champ des degrés, Reset) : découpée en quarts de tour et angle libre de −45 à 45."""
+        q = round(total / 90)
+        self._set_rotation(q, total - q * 90)
+
+    def _set_rotation(self, turns: int, angle: int) -> None:
+        """Quarts de tour et angle fin (curseur, boutons 90°, champ) ; le cadre, qui ne correspond plus à l'image
+        tournée, est retiré et oublié."""
         it = self.current
         if not self._editable():
             return
-        q = round(total / 90)
-        turns, angle = q % 4, total - q * 90
+        turns %= 4
         if (turns, angle) != (it.turns, it.angle):
             it.turns, it.angle, it.crop, it.last_crop = turns, angle, None, None
             self._edited()
