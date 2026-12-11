@@ -19,6 +19,21 @@ L'exe n'est pas signé : au premier lancement, Windows SmartScreen peut afficher
 ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Si vous préférez,
 lancez l'outil depuis le code source (voir plus bas).
 
+## Installer sur un autre PC
+
+- **Pour utiliser l'outil** : copier `ImageOptimizer.exe` sur l'autre PC et le lancer. Ni git ni Python ne sont
+  nécessaires.
+- **Pour travailler sur le code** depuis un PC sans accès à GitHub : copier le fichier
+  `transfert/image-optimizer.bundle` (tout l'historique git, refait à chaque version), puis :
+
+  ```powershell
+  git clone image-optimizer.bundle image-optimizer
+  ```
+
+  Ensuite, à chaque nouveau bundle déposé au même endroit, `git pull` dans le dossier `image-optimizer` met à
+  jour. git doit être installé sur ce PC. Le dossier `transfert/` reste sur le PC de travail : il n'est pas
+  dans le dépôt GitHub.
+
 ## Utiliser l'interface
 
 L'interface est en anglais. Une seule fenêtre : les images arrivent en haut, la zone de travail est au centre,
