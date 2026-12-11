@@ -10,12 +10,14 @@ import os
 import sys
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap,
+                           QRegion, QTransform)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider,
+                               QSpinBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 import image_optimizer as core
@@ -158,6 +160,14 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none
 QPushButton#go {{ background: {c['ac']}; color: {c['on']}; font-weight: 700; border: 2px solid {c['ac']}; padding: 7px; }}
 QPushButton#go:focus {{ border-color: {c['tx']}; }}
 QPushButton#go:disabled {{ background: {c['ln']}; color: {c['mu']}; border-color: {c['ln']}; }}
+QSlider::groove:horizontal {{ background: {c['ln']}; height: 4px; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {c['ac']}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {c['ac']}; width: 14px; margin: -5px 0; border-radius: 7px; }}
+QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {{ background: {c['mu']}; }}
+QSlider:focus {{ border: 1px solid {c['ac']}; border-radius: 4px; }}
+QSpinBox {{ background: {c['dk']}; border: 1px solid {c['ln']}; border-radius: 6px; padding: 4px 6px; }}
+QSpinBox:focus {{ border-color: {c['ac']}; }}
+QSpinBox:disabled {{ color: {c['mu']}; }}
 QProgressBar {{ background: {c['ln']}; border: none; border-radius: 2px; max-height: 4px; min-height: 4px; }}
 QProgressBar::chunk {{ background: {c['ac']}; border-radius: 2px; }}
 QToolTip {{ background: {c['pn']}; color: {c['tx']}; border: 1px solid {c['ln']}; padding: 4px 6px; }}
@@ -175,9 +185,11 @@ class _Sig(QObject):
 class Batch(QRunnable):
     """Le lot, image par image, avec les noms calculés une fois pour tout le lot ; parle par signaux."""
 
-    def __init__(self, files: list[Path], out: Path | None, originals: Path | None, max_w: int, mode: str) -> None:
+    def __init__(self, files: list[Path], out: Path | None, originals: Path | None, max_w: int, mode: str,
+                 edits: list[dict | None] | None = None) -> None:
         super().__init__()
         self.files, self.out, self.originals, self.max_w, self.mode = files, out, originals, max_w, mode
+        self.edits = edits or [None] * len(files)  # rotation et cadre de chaque image, figés au lancement
         self.sig, self.stop = _Sig(), False
 
     def run(self) -> None:
@@ -192,7 +204,7 @@ class Batch(QRunnable):
                     continue
                 try:
                     self.sig.step.emit(i, "done", core.write_one(p["source"], p["output"], self.max_w, self.mode,
-                                                                 p["original"]))
+                                                                 p["original"], self.edits[i]))
                 except Exception as e:  # une image illisible n'arrête pas le lot
                     self.sig.step.emit(i, "error", str(e) or type(e).__name__)
         finally:
@@ -214,10 +226,10 @@ class Thumb(QRunnable):
     def run(self) -> None:
         try:
             with Image.open(self.item.path) as img:
-                w, h = img.size
+                w, h = core.oriented_size(img)
                 img.draft("RGB", (192, 192))  # JPEG : décodé petit, bien plus vite
                 img.thumbnail((96, 96))
-                self.sig.thumb.emit(self.item, (to_qimage(img), w, h))
+                self.sig.thumb.emit(self.item, (to_qimage(ImageOps.exif_transpose(img)), w, h))
         except Exception as e:
             self.sig.thumb.emit(self.item, str(e) or type(e).__name__)
 
@@ -235,7 +247,7 @@ class Preview(QRunnable):
             with Image.open(self.path) as img:
                 img.draft("RGB", (1600, 1600))
                 img.thumbnail((1600, 1600))
-                self.sig.preview.emit(self.k, to_qimage(img))
+                self.sig.preview.emit(self.k, to_qimage(ImageOps.exif_transpose(img)))
         except Exception as e:
             self.sig.preview.emit(self.k, nice_error(str(e) or type(e).__name__))
 
@@ -252,6 +264,21 @@ class Item:
         self.result: dict = {}
         self.error = ""
         self.card: Card | None = None
+        self.turns = 0  # quarts de tour horaires (boutons 90°)
+        self.angle = 0  # rotation libre en degrés, horaire, −45…45
+        self.crop: tuple | None = None  # cadre en fractions de l'image tournée (x0, y0, x1, y1)
+
+    def rotation(self) -> float:
+        return self.turns * 90 + self.angle
+
+    def edit(self) -> dict | None:
+        """Retouche passée au moteur (core.apply_edit), ou None."""
+        rot = self.rotation() % 360
+        return {"rotate": rot, "crop": self.crop} if rot or self.crop else None
+
+    def edit_text(self) -> str:
+        parts = [f"rotated {self.rotation():g}°"] if self.rotation() % 360 else []
+        return " · ".join(parts + (["cropped"] if self.crop else []))
 
 
 # --- widgets dessinés --------------------------------------------------------------------------------------------
@@ -320,31 +347,6 @@ class DropZone(QWidget):
         p.setPen(QColor(T["mu"]))
         p.drawText(QRectF(r.left(), cy + 16, r.width(), 20), Qt.AlignCenter,
                    "JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the bar")
-
-
-class Picture(QWidget):
-    """Une image ajustée à la place disponible, centrée, sans être agrandie au-delà de 2x."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.img: QImage | None = None
-        self.text = ""
-        self.setMinimumSize(200, 160)
-
-    def show_image(self, img: QImage | None, text: str = "") -> None:
-        self.img, self.text = img, text
-        self.update()
-
-    def paintEvent(self, _) -> None:
-        p = QPainter(self)
-        if not self.img or self.img.isNull():
-            p.setPen(QColor(T["mu"]))
-            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self.text)
-            return
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        s = min(self.width() / self.img.width(), self.height() / self.img.height(), 2.0)
-        w, h = self.img.width() * s, self.img.height() * s
-        p.drawImage(QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h), self.img)
 
 
 def fit(img: QImage, w: float, h: float) -> QRectF:
@@ -507,6 +509,267 @@ class Bars(QWidget):
             p.drawText(QRectF(self.width() - val_w, y, val_w, self.ROW), Qt.AlignVCenter | Qt.AlignRight, text)
 
 
+# --- cadre : géométrie reprise de Video Clip (video_clip.py : grab, adjust, keep_ratio, drag_rect), sans aimant ---
+CURSORS = {"": Qt.CrossCursor, "move": Qt.SizeAllCursor, "l": Qt.SizeHorCursor, "r": Qt.SizeHorCursor,
+           "t": Qt.SizeVerCursor, "b": Qt.SizeVerCursor, "lt": Qt.SizeFDiagCursor, "rb": Qt.SizeFDiagCursor,
+           "rt": Qt.SizeBDiagCursor, "lb": Qt.SizeBDiagCursor}
+
+
+def grab(rect: tuple | None, x: float, y: float, tol: float = 8) -> str:
+    """Ce qu'un clic en (x, y) attrape : bords proches ("l", "rt"…), "move" à l'intérieur, "" sinon (nouveau cadre)."""
+    if not rect:
+        return ""
+    x0, y0, x1, y1 = rect
+    tx, ty = min(tol, (x1 - x0) / 3), min(tol, (y1 - y0) / 3)  # petit cadre : garder une zone pour le déplacer
+    if not (x0 - tol <= x <= x1 + tol and y0 - tol <= y <= y1 + tol):
+        return ""
+    edges = ("l" if abs(x - x0) <= tx else "r" if abs(x - x1) <= tx else "") + \
+            ("t" if abs(y - y0) <= ty else "b" if abs(y - y1) <= ty else "")
+    return edges or "move"
+
+
+def adjust(rect: tuple, mode: str, dx: float, dy: float, cw: float, ch: float, symmetric: bool = False) -> tuple:
+    """Applique un glissé (dx, dy) au cadre de départ selon ce qui a été attrapé ; reste dans l'image cw × ch.
+    symmetric : tirer un bord déplace le bord opposé d'autant, en sens inverse (le centre ne bouge pas)."""
+    x0, y0, x1, y1 = rect
+    if symmetric and mode != "move":
+        gx = dx if "r" in mode else -dx if "l" in mode else 0
+        gy = dy if "b" in mode else -dy if "t" in mode else 0
+        gx = max(min(gx, x0, cw - x1), -(x1 - x0) / 2)
+        gy = max(min(gy, y0, ch - y1), -(y1 - y0) / 2)
+        return x0 - gx, y0 - gy, x1 + gx, y1 + gy
+    if mode == "move":
+        dx = min(max(dx, -x0), cw - x1)
+        dy = min(max(dy, -y0), ch - y1)
+        return x0 + dx, y0 + dy, x1 + dx, y1 + dy
+    x0 += dx if "l" in mode else 0
+    x1 += dx if "r" in mode else 0
+    y0 += dy if "t" in mode else 0
+    y1 += dy if "b" in mode else 0
+    x0, x1 = sorted((min(max(x0, 0), cw), min(max(x1, 0), cw)))
+    y0, y1 = sorted((min(max(y0, 0), ch), min(max(y1, 0), ch)))
+    return x0, y0, x1, y1
+
+
+def keep_ratio(start: tuple, rect: tuple, mode: str, w: float, h: float, centered: bool = False) -> tuple:
+    """Maj : rect ramené au rapport de start (carré si start est vide), ancré au bord ou au coin opposé à celui qu'on
+    tire, au centre de start avec centered (Alt) ; la plus grande des deux tailles mène, réduite pour rester dans
+    l'image."""
+    if mode == "move":
+        return rect
+    sw, sh = start[2] - start[0], start[3] - start[1]
+    r = sw / sh if sw > 0 and sh > 0 else 1.0
+
+    def axis(s0: float, s1: float, f0: float, f1: float, lo: str, hi: str, lim: float) -> tuple:
+        if centered or not (lo in mode or hi in mode):
+            c = (s0 + s1) / 2
+            return c, 0, 2 * min(c, lim - c) if centered else lim
+        a = s0 if hi in mode else s1
+        d = 1 if (f0 + f1) / 2 >= a else -1
+        return a, d, lim - a if d > 0 else a
+
+    ax, sx, rx = axis(start[0], start[2], rect[0], rect[2], "l", "r", w)
+    ay, sy, ry = axis(start[1], start[3], rect[1], rect[3], "t", "b", h)
+    cw = max(rect[2] - rect[0] if "l" in mode or "r" in mode else 0, (rect[3] - rect[1]) * r if "t" in mode or "b" in mode else 0)
+    cw = min(cw, rx, ry * r)
+
+    def place(a: float, d: int, size: float) -> tuple:
+        return (a - size / 2, a + size / 2) if d == 0 else (a, a + size) if d > 0 else (a - size, a)
+
+    def inside(a: float, b: float, lim: float) -> tuple:
+        d = max(0.0, -a) - max(0.0, b - lim)
+        return a + d, b + d
+    (x0, x1), (y0, y1) = inside(*place(ax, sx, cw), w), inside(*place(ay, sy, cw / r), h)
+    return x0, y0, x1, y1
+
+
+def drag_rect(start: tuple, mode: str, dx: float, dy: float, w: float, h: float, symmetric: bool = False,
+              ratio: bool = False) -> tuple:
+    """Un glissé complet depuis le cadre start ; symmetric (Alt) : depuis le centre ; ratio (Maj) : rapport gardé."""
+    if ratio and mode != "move":
+        return keep_ratio(start, drag_rect(start, mode, dx, dy, w, h, symmetric), mode, w, h, symmetric)
+    if symmetric and start[0] == start[2] and start[1] == start[3]:
+        dx, dy = abs(dx), abs(dy)  # nouveau cadre depuis le centre : il grandit, de quelque côté qu'on tire
+    if symmetric and mode != "move":
+        x0, y0, x1, y1 = adjust(start, mode, dx, dy, w, h, True)
+        cx, cy = (start[0] + start[2]) / 2, (start[1] + start[3]) / 2
+        if "l" in mode or "r" in mode:
+            k = min(abs((x1 if "r" in mode else x0) - cx), cx, w - cx)
+            x0, x1 = cx - k, cx + k
+        if "t" in mode or "b" in mode:
+            k = min(abs((y1 if "b" in mode else y0) - cy), cy, h - cy)
+            y0, y1 = cy - k, cy + k
+        return x0, y0, x1, y1
+    x0, y0, x1, y1 = adjust(start, mode, dx, dy, w, h)
+    return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
+def edited(img: QImage, it: Item) -> QImage:
+    """L'aperçu avec la retouche de l'image (pour Compare, en face de l'image obtenue)."""
+    out = img.transformed(QTransform().rotate(it.rotation()), Qt.SmoothTransformation) if it.rotation() % 360 else img
+    if it.crop:
+        x0, y0, x1, y1 = it.crop
+        w, h = out.width(), out.height()
+        out = out.copy(round(x0 * w), round(y0 * h), max(1, round((x1 - x0) * w)), max(1, round((y1 - y0) * h)))
+    return out
+
+
+class Elided(QLabel):
+    """Texte d'une ligne qui finit par « … » quand la place manque (au lieu d'être coupé au milieu d'un mot)."""
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)
+        p.setPen(self.palette().windowText().color())
+        p.drawText(self.rect(), Qt.AlignVCenter | Qt.AlignLeft,
+                   QFontMetrics(self.font()).elidedText(self.text(), Qt.ElideRight, self.width()))
+
+
+class Editor(QWidget):
+    """Onglet Preview : l'image tournée en direct (rotation de l'Item) et son cadre à tirer, comme dans Video Clip :
+    Maj garde le rapport, Alt tire depuis le centre, le cadre reste dans l'image tournée."""
+    changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.img: QImage | None = None
+        self.text = ""
+        self.item: Item | None = None
+        self.editable = False
+        self.drag = None
+        self.rect_v: tuple | None = None  # cadre en pixels de l'aperçu tourné, pendant un glissé
+        self.setMouseTracking(True)
+        self.setMinimumSize(200, 160)
+        self.setFocusPolicy(Qt.ClickFocus)  # Maj / Alt pendant le glissé
+
+    def show_image(self, img: QImage | None, text: str = "", item: Item | None = None, editable: bool = False) -> None:
+        self.img, self.text, self.item, self.editable = img, text, item, editable
+        if not editable:
+            self.drag = None
+        self.setAccessibleName("Image preview" + (", drag on the image to crop" if editable else ""))
+        self.update()
+
+    def _size(self) -> tuple[float, float]:
+        """Taille de l'aperçu une fois tourné (boîte englobante)."""
+        r = QTransform().rotate(self.item.rotation() if self.item else 0).mapRect(QRectF(self.img.rect()))
+        return r.width(), r.height()
+
+    def _geo(self) -> tuple[float, float, float, float, float]:
+        vw, vh = self._size()
+        sc = min(self.width() / vw, self.height() / vh, 2.0)
+        return sc, (self.width() - vw * sc) / 2, (self.height() - vh * sc) / 2, vw, vh
+
+    def _crop_v(self) -> tuple | None:
+        """Cadre en pixels de l'aperçu tourné (pendant un glissé, ou celui de l'Item)."""
+        if self.rect_v:
+            return self.rect_v
+        if self.item and self.item.crop:
+            vw, vh = self._size()
+            x0, y0, x1, y1 = self.item.crop
+            return x0 * vw, y0 * vh, x1 * vw, y1 * vh
+        return None
+
+    def _wrect(self, rv: tuple) -> tuple:
+        sc, ox, oy = self._geo()[:3]
+        return ox + rv[0] * sc, oy + rv[1] * sc, ox + rv[2] * sc, oy + rv[3] * sc
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)
+        if not self.img or self.img.isNull():
+            p.setPen(QColor(T["mu"]))
+            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self.text)
+            return
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setRenderHint(QPainter.Antialiasing)
+        sc, ox, oy, vw, vh = self._geo()
+        p.save()
+        p.translate(ox + vw * sc / 2, oy + vh * sc / 2)
+        p.rotate(self.item.rotation() if self.item else 0)  # Qt : positif = sens horaire à l'écran, comme le moteur
+        p.scale(sc, sc)
+        p.drawImage(QRectF(-self.img.width() / 2, -self.img.height() / 2, self.img.width(), self.img.height()), self.img)
+        p.restore()
+        rv = self._crop_v()
+        if not rv:
+            return
+        x0, y0, x1, y1 = self._wrect(rv)
+        box = QRectF(ox, oy, vw * sc, vh * sc)
+        sel = QRectF(x0, y0, x1 - x0, y1 - y0)
+        p.setClipRegion(QRegion(box.toAlignedRect()) - QRegion(sel.toAlignedRect()))
+        p.fillRect(box, QColor(0, 0, 0, 140))  # hors du cadre : assombri
+        p.setClipping(False)
+        p.setPen(QPen(QColor(T["ac"]), 2))
+        p.setBrush(Qt.NoBrush)
+        p.drawRect(sel)
+        if self.editable:
+            p.setPen(QPen(QColor(T["ac"]), 1.5))
+            p.setBrush(QColor(T["pn"]))
+            for cx, cy in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+                p.drawRect(QRectF(cx - 4, cy - 4, 8, 8))
+
+    def mousePressEvent(self, e) -> None:
+        if not (self.editable and self.img and self.item) or e.button() != Qt.LeftButton:
+            return
+        sc, ox, oy, vw, vh = self._geo()
+        x, y = e.position().x(), e.position().y()
+        rv = self._crop_v()
+        mode = grab(self._wrect(rv) if rv else None, x, y)
+        if mode:
+            start = rv
+        else:  # un nouveau cadre part du point cliqué (dans l'image)
+            vx, vy = min(max((x - ox) / sc, 0), vw), min(max((y - oy) / sc, 0), vh)
+            start, mode = (vx, vy, vx, vy), "rb"
+            x, y = ox + vx * sc, oy + vy * sc
+        self.drag = (mode, start, x, y)
+
+    def mouseMoveEvent(self, e) -> None:
+        x, y = e.position().x(), e.position().y()
+        if self.drag and e.buttons() & Qt.LeftButton:
+            self._drag_to(x, y, e.modifiers())
+        elif self.editable and self.img and self.item:
+            rv = self._crop_v()
+            self.setCursor(CURSORS[grab(self._wrect(rv) if rv else None, x, y)])
+        else:
+            self.unsetCursor()
+
+    def _drag_to(self, x: float, y: float, keys) -> None:
+        mode, start, sx, sy = self.drag
+        sc, _, _, vw, vh = self._geo()
+        self.rect_v = drag_rect(start, mode, (x - sx) / sc, (y - sy) / sc, vw, vh,
+                                bool(keys & Qt.AltModifier), bool(keys & Qt.ShiftModifier))
+        self.update()
+
+    def _keys(self, e) -> None:
+        """Maj ou Alt appuyé ou lâché pendant un glissé : le cadre suit tout de suite, sans bouger la souris."""
+        if self.drag and e.key() in (Qt.Key_Shift, Qt.Key_Alt):
+            pos = self.mapFromGlobal(QCursor.pos())
+            self._drag_to(pos.x(), pos.y(), e.modifiers())
+            e.accept()  # Alt lâché n'ouvre rien
+        else:
+            e.ignore()
+
+    def keyPressEvent(self, e) -> None:
+        self._keys(e)
+
+    def keyReleaseEvent(self, e) -> None:
+        self._keys(e)
+
+    def mouseReleaseEvent(self, _) -> None:
+        if not self.drag:
+            return
+        self.drag = None
+        rv, self.rect_v = self.rect_v, None
+        if rv is None:
+            return  # simple clic : le cadre ne change pas
+        sc, _, _, vw, vh = self._geo()
+        x0, y0, x1, y1 = rv
+        full = x0 <= 0.5 and y0 <= 0.5 and x1 >= vw - 0.5 and y1 >= vh - 0.5
+        k = self.item.w / self.img.width() if self.item.w else 1  # pixels de l'aperçu -> pixels de l'image
+        tiny = min(x1 - x0, y1 - y0) * sc < 6 or min(x1 - x0, y1 - y0) * k < 8  # un clic, ou moins que le moteur accepte
+        if not tiny:
+            self.item.crop = None if full else (x0 / vw, y0 / vh, x1 / vw, y1 / vh)
+        self.update()
+        self.changed.emit()
+
+
 STATES = {"wait": ("clock", "mu", "waiting"), "now": ("loader-2", "at", "working"),
           "done": ("circle-check", "ok", ""), "error": ("alert-triangle", "g", "error")}
 
@@ -656,9 +919,11 @@ class App(QWidget):
         self.tabs_box.setLayout(tabs)
         tabs.setContentsMargins(0, 0, 0, 0)
         center.layout().addWidget(self.tabs_box)
+        center.layout().addWidget(self._edit_bar())
         self.stack = QStackedWidget()
         self.drop = DropZone()
-        self.picture = Picture()
+        self.picture = Editor()
+        self.picture.changed.connect(self._edited)
         self.curtain = Curtain()
         self.stack.addWidget(self.drop)  # 0
         self.stack.addWidget(self.picture)  # 1 Preview
@@ -738,6 +1003,92 @@ class App(QWidget):
         lab = QLabel(text)
         lab.setProperty("muted", True)
         return lab
+
+    def _edit_bar(self) -> QWidget:
+        """Retouche de l'image choisie (onglet Preview) : quarts de tour, rotation libre, cadre."""
+        self.edit_box = QWidget()
+        row = QHBoxLayout(self.edit_box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        self.rot_left = self._button("", "rotate", lambda: self._turn(-1))
+        self.rot_left.setToolTip("Rotate 90° left")
+        self.rot_left.setAccessibleName("Rotate 90 degrees left")
+        self.rot_right = self._button("", "rotate-clockwise", lambda: self._turn(1))
+        self.rot_right.setToolTip("Rotate 90° right")
+        self.rot_right.setAccessibleName("Rotate 90 degrees right")
+        self.angle_slider = QSlider(Qt.Horizontal, minimum=-45, maximum=45, cursor=Qt.PointingHandCursor)
+        self.angle_slider.setFixedWidth(140)
+        self.angle_slider.setAccessibleName("Free rotation in degrees")
+        self.angle_spin = QSpinBox(minimum=-45, maximum=45, suffix="°")
+        self.angle_spin.setButtonSymbols(QSpinBox.NoButtons)  # flèches du clavier et molette
+        self.angle_spin.setFixedWidth(56)
+        self.angle_spin.setAccessibleName("Free rotation in degrees")
+        self.angle_slider.valueChanged.connect(self._angle)
+        self.angle_spin.valueChanged.connect(self._angle)
+        self.full_btn = self._button("Full image", "arrows-maximize", self._full)
+        self.full_btn.setToolTip("Remove the crop")
+        self.reset_btn = self._button("Reset", "arrow-back-up", self._reset)
+        self.reset_btn.setToolTip("Remove rotation and crop")
+        self.crop_hint = Elided("Drag to crop · Shift: ratio · Alt: from center")
+        self.crop_hint.setProperty("muted", True)
+        self.crop_hint.setToolTip("Drag on the image to crop. Shift keeps the ratio, Alt resizes from the center.")
+        self.crop_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        angle = self._muted("Angle")
+        for w in (self.rot_left, self.rot_right, angle, self.angle_slider, self.angle_spin):
+            row.addWidget(w)
+        row.addSpacing(8)
+        row.addWidget(self.crop_hint, 1)
+        row.addWidget(self.full_btn)
+        row.addWidget(self.reset_btn)
+        return self.edit_box
+
+    def _editable(self) -> bool:
+        it = self.current
+        return bool(it) and it in self.items and not self.busy() and not self.summary and self.tab == "preview"
+
+    def _sync_edit(self) -> None:
+        """Barre de retouche d'accord avec l'image choisie."""
+        self.edit_box.setVisible(bool(self.items) and not self.summary and self.tab == "preview")
+        on, it = self._editable(), self.current
+        for w in (self.rot_left, self.rot_right, self.angle_slider, self.angle_spin, self.full_btn, self.reset_btn):
+            w.setEnabled(on)
+        for w in (self.angle_slider, self.angle_spin):
+            w.blockSignals(True)
+            w.setValue(round(it.angle) if it else 0)
+            w.blockSignals(False)
+        self.full_btn.setEnabled(on and bool(it and it.crop))
+        self.reset_btn.setEnabled(on and bool(it and it.edit()))
+        self.crop_hint.setText("Drag to crop · Shift: ratio · Alt: from center" if on else
+                               "Editing is off while a batch runs" if self.busy() else "")
+
+    def _edited(self) -> None:
+        """Rotation ou cadre changé : l'aperçu, la ligne de chiffres et la barre suivent ; un résultat déjà écrit
+        ne vaut plus pour cette image tant qu'on n'a pas relancé."""
+        it = self.current
+        if it and it.state == "done":
+            self.say(f"{it.path.name}: the edit applies when you optimize again (Redo).")
+        self._center()
+
+    def _turn(self, step: int) -> None:
+        if self._editable():
+            self.current.turns = (self.current.turns + step) % 4
+            self.current.crop = None  # le cadre ne correspond plus à l'image tournée
+            self._edited()
+
+    def _angle(self, v: int) -> None:
+        if self._editable() and v != self.current.angle:
+            self.current.angle, self.current.crop = v, None
+            self._edited()
+
+    def _full(self) -> None:
+        if self._editable():
+            self.current.crop = None
+            self._edited()
+
+    def _reset(self) -> None:
+        if self._editable():
+            self.current.turns, self.current.angle, self.current.crop = 0, 0, None
+            self._edited()
 
     def _caption_row(self) -> QHBoxLayout:
         """Ligne de chiffres sous Preview et Compare : nom, pixels avant → après, poids, gain."""
@@ -1135,6 +1486,7 @@ class App(QWidget):
 
     # --- centre : aperçu (n°11) ou bilan (n°10) ------------------------------------------------------------
     def _center(self) -> None:
+        self._sync_edit()
         self.tabs_box.setVisible(bool(self.items))
         for w in self.caption:
             w.setVisible(bool(self.items) and not self.summary and self.tab != "weight")
@@ -1164,6 +1516,8 @@ class App(QWidget):
             self.stack.setCurrentIndex(3)
             if it.state == "done":
                 out = self._pic(it, "out")
+                if isinstance(src, QImage) and it.edit():  # l'avant retouché, en face de l'image obtenue
+                    src = edited(src, it)
                 self.curtain.show_pair(src if isinstance(src, QImage) else None,
                                        out if isinstance(out, QImage) else None,
                                        (f"Before · {kb0(it.kb)}", f"After · {kb0(it.result['size_kb'])}"),
@@ -1173,7 +1527,8 @@ class App(QWidget):
                                        src if isinstance(src, str) else wait)
         else:
             self.stack.setCurrentIndex(1)
-            self.picture.show_image(src if isinstance(src, QImage) else None, src if isinstance(src, str) else wait)
+            self.picture.show_image(src if isinstance(src, QImage) else None, src if isinstance(src, str) else wait,
+                                    it, self._editable())
         r = it.result
         self.cap_name.setText(Path(r["output"]).name if r.get("output") else it.path.name)
         if it.state == "done":
@@ -1186,7 +1541,7 @@ class App(QWidget):
                 self.cap_gain.setText(f"optimized image unreadable: {out}")
                 self.cap_gain.setStyleSheet(f"color: {T['g']}")
         else:
-            self.cap_px.setText(f"{it.w}×{it.h}" if it.w else "")
+            self.cap_px.setText(" · ".join(x for x in (f"{it.w}×{it.h}" if it.w else "", it.edit_text()) if x))
             self.cap_kb.setText(kb0(it.kb))
             self.cap_gain.setText(f"error: {it.error}" if it.state == "error" else STATES[it.state][2])
             self.cap_gain.setStyleSheet(f"color: {T['g'] if it.state == 'error' else T['mu']}")
@@ -1282,7 +1637,8 @@ class App(QWidget):
         for it in self.batch_items:
             it.state, it.result, it.error = "wait", {}, ""
             it.card.refresh()
-        b = Batch([it.path for it in self.batch_items], self.out_dir(), self.originals(), max_w, self.conf["format"])
+        b = Batch([it.path for it in self.batch_items], self.out_dir(), self.originals(), max_w, self.conf["format"],
+                  [it.edit() for it in self.batch_items])
         b.sig.step.connect(self._step)
         b.sig.end.connect(self._end)
         self.batch = b
