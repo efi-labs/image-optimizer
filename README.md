@@ -25,13 +25,18 @@ lancez l'outil depuis le code source (voir plus bas).
    prendre toutes les images d'un dossier. On peut aussi coller des chemins séparés par `;`.
 2. **Taille** : la largeur maximale, selon l'usage de l'image.
 3. **Format** : **WebP** (recommandé), ou **Garder le format** d'origine (JPEG, PNG ou GIF optimisé).
-4. **Dossier de sortie** : vide, les images vont dans un sous-dossier `optimized` à côté des originales.
+4. **Dossier de sortie** : vide, chaque image optimisée va dans le dossier de son original, avec `_optimized`
+   à la fin du nom (`D:\Photos\cover.jpg` → `D:\Photos\cover_optimized.webp`). Un dossier choisi garde les
+   noms d'origine. Deux images qui donneraient le même fichier ne s'écrasent pas : la 2e reçoit `-2`. Les
+   fichiers `*_optimized` d'un dossier ajouté sont laissés de côté, pour ne pas réoptimiser un résultat.
 5. **Garder un original HD** (option) : une copie WebP de haute qualité, à la taille d'origine plafonnée à
    1920 px, dans le dossier choisi. Ce dossier est retenu pour la fois suivante.
 6. **Optimiser** : la barre avance image par image. Le journal donne, pour chaque image, la largeur et le
    poids avant et après, puis le gain total.
 
 Une image illisible n'arrête pas le lot : elle est signalée dans le journal, et les autres sont traitées.
+Un dossier qui ferait écraser une image du lot (sortie = dossier d'une source `.webp`, ou originaux = sortie)
+est refusé. Chaque fichier est écrit sous un nom temporaire puis renommé : jamais de fichier à moitié écrit.
 
 ### Tailles
 
@@ -86,7 +91,15 @@ Options de `process` :
 | `--manifest FICHIER.csv` | ajoute une ligne par image : date, nom, objet, preset, largeur, poids avant / après, original, note |
 | `--object ID`, `--note TEXTE` | colonnes libres du manifeste (ex. l'id de la page qui affiche l'image) |
 
-Le résultat s'affiche en JSON : chemins, dimensions, poids avant et après, nombre d'images d'un GIF.
+Le résultat s'affiche en JSON : chemins, dimensions, poids avant et après, nombre d'images d'un GIF. Une image
+illisible donne `{"source", "error"}`, le lot continue et le code de sortie est 1 ; un dossier refusé par les garde-fous donne un message
+et le code de sortie 1. Deux images du lot au même nom : la 2e reçoit `-2`.
+
+Vérifier le moteur (images fabriquées dans un dossier temporaire) :
+
+```powershell
+uv run src/image_optimizer.py --selftest
+```
 
 ## Depuis le code source
 

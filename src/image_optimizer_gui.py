@@ -77,7 +77,7 @@ class App:
         tk.Label(grid, text="Jamais agrandie · transparence gardée · GIF : 15 i/s max",
                  bg=BG, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=2, columnspan=2, sticky="w", padx=(16, 0), pady=(8, 0))
 
-        self._label("Dossier de sortie (vide = sous-dossier « optimized » à côté des images)").pack(anchor="w", **pad)
+        self._label("Dossier de sortie (vide = à côté de chaque image, avec _optimized dans le nom)").pack(anchor="w", **pad)
         self.out = self._path_row(self.pick_out)
 
         self.keep_orig = tk.BooleanVar(value=False)
@@ -167,9 +167,13 @@ class App:
         except ValueError:
             messagebox.showerror("Image Optimizer", "Largeur personnalisée invalide.")
             return
-        out = Path(self.out.get().strip()) if self.out.get().strip() else self.files[0].parent / "optimized"
+        out = Path(self.out.get().strip()) if self.out.get().strip() else None
         orig = Path(self.orig.get().strip()).expanduser().resolve() if self.keep_orig.get() and self.orig.get().strip() else None
         mode = "webp" if self.fmt.get().startswith("WebP") else "keep"
+        refused = core.check_dirs(self.files, out, orig, mode)
+        if refused:
+            messagebox.showerror("Image Optimizer", refused)
+            return
         if orig:
             save_settings({**load_settings(), "originals": str(orig)})
         self.run_btn.config(state="disabled")
@@ -177,7 +181,7 @@ class App:
         self.log.delete("1.0", tk.END)
         threading.Thread(target=self._work, args=(out, max_w, mode, orig), daemon=True).start()
 
-    def _work(self, out: Path, max_w: int, mode: str, orig: Path | None) -> None:
+    def _work(self, out: Path | None, max_w: int, mode: str, orig: Path | None) -> None:
         totals = [0.0, 0.0]
 
         def progress(i: int, n: int, r, f: Path) -> None:
@@ -199,10 +203,10 @@ class App:
         self.log.insert(tk.END, line)
         self.log.see(tk.END)
 
-    def _done(self, out: Path, totals: list[float]) -> None:
+    def _done(self, out: Path | None, totals: list[float]) -> None:
         self.run_btn.config(state="normal")
         gain = (1 - totals[1] / totals[0]) * 100 if totals[0] else 0
-        self.log.insert(tk.END, f"\nTerminé : {totals[0]:.0f} → {totals[1]:.0f} Ko (-{gain:.0f} %). Sortie : {out}\n")
+        self.log.insert(tk.END, f"\nTerminé : {totals[0]:.0f} → {totals[1]:.0f} Ko (-{gain:.0f} %). Sortie : {out or 'à côté des images'}\n")
         self.log.see(tk.END)
 
 

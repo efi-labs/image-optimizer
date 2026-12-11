@@ -23,7 +23,10 @@ import argparse
 import csv
 import json
 import math
+import os
+import re
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
@@ -133,33 +136,125 @@ def output_format(src_format: str | None, mode: str) -> tuple[str, str]:
     return table.get(src_format or "", ("WEBP", ".webp"))
 
 
-def process_one(src: Path, out_dir: Path, max_w: int, mode: str = "webp", name: str | None = None,
-                originals: Path | None = None) -> dict:
+def _atomic(dest: Path, write: Callable[[Path], None]) -> None:
+    """Écrit sous un nom temporaire du même dossier puis renomme : jamais de fichier à moitié écrit."""
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")  # format Pillow toujours donné à save
+    try:
+        write(tmp)
+        os.replace(tmp, dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def write_one(src: Path, dest: Path, max_w: int, mode: str = "webp", original: Path | None = None) -> dict:
+    """Optimise `src` vers `dest` (et sa copie HD vers `original`), chemins déjà choisis par plan_names."""
     before = analyze(src)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    fmt, ext = output_format(before["format"], mode)
-    dest = out_dir / f"{name or src.stem}{ext}"
+    fmt, _ = output_format(before["format"], mode)
     result = {"source": str(src), "before": before, "max_width": max_w}
+    dest.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as img:
         if before["animated"]:
-            result.update(save_animated(img, dest, max_w, fmt, WEBP_QUALITY, cap_fps=True))
+            _atomic(dest, lambda t: result.update(save_animated(img, t, max_w, fmt, WEBP_QUALITY, cap_fps=True)))
         else:
-            save_still(img, dest, max_w, fmt, WEBP_QUALITY)
-        if originals:
-            originals.mkdir(parents=True, exist_ok=True)
-            orig = originals / f"{name or src.stem}.webp"
+            _atomic(dest, lambda t: save_still(img, t, max_w, fmt, WEBP_QUALITY))
+        if original:
+            original.parent.mkdir(parents=True, exist_ok=True)
             img.seek(0)
             if before["animated"]:
-                save_animated(img, orig, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY, cap_fps=False)
+                _atomic(original, lambda t: save_animated(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY, cap_fps=False))
             else:
-                save_still(img, orig, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY)
-            result["original"] = str(orig)
-            result["original_kb"] = round(orig.stat().st_size / 1024, 1)
+                _atomic(original, lambda t: save_still(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY))
+            result["original"] = str(original)
+            result["original_kb"] = round(original.stat().st_size / 1024, 1)
     with Image.open(dest) as out:
         result["width"], result["height"] = out.size
     result["output"] = str(dest)
     result["size_kb"] = round(dest.stat().st_size / 1024, 1)
     return result
+
+
+def process_one(src: Path, out_dir: Path, max_w: int, mode: str = "webp", name: str | None = None,
+                originals: Path | None = None) -> dict:
+    """Ancienne signature, gardée pour les scripts qui l'appellent (claude-env)."""
+    with Image.open(src) as img:
+        _, ext = output_format(img.format, mode)
+    stem = name or src.stem
+    return write_one(src, out_dir / f"{stem}{ext}", max_w, mode, originals / f"{stem}.webp" if originals else None)
+
+
+def _key(path: Path) -> str:
+    return os.path.normcase(str(path.resolve()))
+
+
+def plan_names(files: list[Path], out: Path | None, originals: Path | None, mode: str,
+               name: str | None = None) -> list[dict]:
+    """Pour chaque image : {"source", "output", "original"} ou {"source", "error"}.
+
+    Sortie None = dossier de l'original et suffixe `_optimized`. Deux images qui donneraient le même
+    fichier (casse ignorée) : la 2e reçoit `-2`, `-3`… sans tomber sur un autre nom du lot.
+    `name` remplace le nom d'une image seule (--name de la CLI).
+    """
+    plans: list[dict] = []
+    for f in files:
+        try:
+            with Image.open(f) as img:
+                _, ext = output_format(img.format, mode)
+        except Exception as exc:  # illisible : en erreur, le reste du lot continue
+            plans.append({"source": f, "error": str(exc) or type(exc).__name__})
+            continue
+        stem = name if name and len(files) == 1 else f.stem
+        plans.append({"source": f,
+                      "output": ((out or f.parent), stem if out else f"{stem}_optimized", ext),
+                      "original": (originals, stem, ".webp") if originals else None})
+    for field in ("output", "original"):
+        wanted = {_key(p[field][0] / (p[field][1] + p[field][2])) for p in plans if p.get(field)}
+        taken: set[str] = set()
+        for p in plans:
+            if not p.get(field):
+                if "error" not in p:
+                    p[field] = None
+                continue
+            folder, stem, ext = p[field]
+            path = folder / f"{stem}{ext}"
+            n = 1
+            while _key(path) in taken or (n > 1 and _key(path) in wanted):
+                n += 1
+                path = folder / f"{stem}-{n}{ext}"
+            taken.add(_key(path))
+            p[field] = path
+    return plans
+
+
+def check_dirs(files: list[Path], out: Path | None, originals: Path | None, mode: str) -> str | None:
+    """Message des garde-fous (un fichier du lot serait écrasé), ou None."""
+    if out and originals and _key(out) == _key(originals):
+        return "Le dossier des originaux ne peut pas être le dossier de sortie."
+    sources = {_key(f) for f in files}
+    plans = plan_names(files, out, originals, mode)
+    outputs = {_key(p["output"]) for p in plans if p.get("output")}
+    for p in plans:
+        for field in ("output", "original"):
+            if p.get(field) and _key(p[field]) in sources:
+                return f"{p[field].name} est une image du lot : elle serait écrasée. Choisis un autre dossier."
+        if p.get("original") and _key(p["original"]) in outputs:
+            return f"{p['original'].name} serait à la fois une image optimisée et un original. Choisis un autre dossier."
+    return None
+
+
+def purge_old(folder: Path, days: int, now: float | None = None) -> list[Path]:
+    """Efface les .webp de `folder` (sans sous-dossier) modifiés il y a plus de `days` jours."""
+    limit = (time.time() if now is None else now) - days * 86400
+    gone = []
+    if folder.is_dir():
+        for f in folder.iterdir():
+            try:
+                if f.is_file() and f.suffix.lower() == ".webp" and f.stat().st_mtime < limit:
+                    f.unlink()
+                    gone.append(f)
+            except OSError:  # fichier verrouillé : on passe au suivant
+                pass
+    return gone
 
 
 def append_manifest(manifest: Path, result: dict, name: str, preset: str, obj: str = "", note: str = "") -> None:
@@ -173,22 +268,43 @@ def append_manifest(manifest: Path, result: dict, name: str, preset: str, obj: s
                     result["before"]["size_kb"], result["size_kb"], result.get("original", ""), note])
 
 
-def collect(paths: list[str]) -> list[Path]:
+OPTIMIZED = re.compile(r"_optimized(-\d+)?$", re.IGNORECASE)
+
+
+def collect(paths: list[str], skipped: list[Path] | None = None) -> list[Path]:
+    """Images des chemins donnés. Dans un dossier, les `*_optimized.*` d'un lot précédent sont laissés
+    de côté (ajoutés à `skipped`) ; choisis un par un, ils sont acceptés."""
     files: list[Path] = []
     for p in map(Path, paths):
         if p.is_dir():
-            files += sorted(f for f in p.iterdir() if f.suffix.lower() in IMAGE_EXT)
+            for f in sorted(f for f in p.iterdir() if f.suffix.lower() in IMAGE_EXT):
+                if OPTIMIZED.search(f.stem):
+                    if skipped is not None:
+                        skipped.append(f)
+                else:
+                    files.append(f)
         elif p.is_file():
             files.append(p)
-    return files
+    unique: dict[str, Path] = {}
+    for f in files:
+        unique.setdefault(_key(f), f)  # sans doublon, premier gardé
+    return list(unique.values())
 
 
-def run_batch(files: list[Path], out_dir: Path, max_w: int, mode: str, originals: Path | None,
+def run_batch(files: list[Path], out_dir: Path | None, max_w: int, mode: str, originals: Path | None,
               progress: Callable[[int, int, dict | Exception, Path], None] | None = None) -> list[dict]:
+    """Sortie None = à côté de chaque original, avec `_optimized`. Refus des garde-fous : ValueError."""
+    refused = check_dirs(files, out_dir, originals, mode)
+    if refused:
+        raise ValueError(refused)
     results = []
-    for i, f in enumerate(files, 1):
+    plans = plan_names(files, out_dir, originals, mode)
+    for i, p in enumerate(plans, 1):
+        f = p["source"]
         try:
-            r = process_one(f, out_dir, max_w, mode, originals=originals)
+            if "error" in p:
+                raise ValueError(p["error"])
+            r = write_one(f, p["output"], max_w, mode, p["original"])
             results.append(r)
             if progress:
                 progress(i, len(files), r, f)
@@ -198,7 +314,152 @@ def run_batch(files: list[Path], out_dir: Path, max_w: int, mode: str, originals
     return results
 
 
+def selftest() -> int:
+    """Vérifie les règles du moteur sur des images fabriquées dans un dossier temporaire."""
+    import tempfile
+    fails: list[str] = []
+
+    def check(name: str, ok: bool) -> None:
+        print(("ok    " if ok else "ECHEC ") + name)
+        if not ok:
+            fails.append(name)
+
+    def img(path: Path, size=(400, 200), color=(200, 30, 30), mode="RGB", fmt=None) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new(mode, size, color).save(path, fmt)
+        return path
+
+    def names(plans, field="output"):
+        return [p[field].name if p.get(field) else None for p in plans]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        out, orig = t / "out", t / "orig"
+        c1, c2 = img(t / "d1" / "cover.png"), img(t / "d2" / "Cover.png")
+        pl = plan_names([c1, c2], out, orig, "webp")
+        check("deux cover.png de deux dossiers -> cover / Cover-2 (sortie et originaux)",
+              names(pl) == ["cover.webp", "Cover-2.webp"] and names(pl, "original") == ["cover.webp", "Cover-2.webp"])
+        a_jpg, a_png, a2 = img(t / "s" / "a.jpg"), img(t / "s" / "a.png"), img(t / "s" / "a-2.png")
+        check("a.jpg + a.png + a-2.png -> a, a-3, a-2 (aucun autre nom du lot)",
+              names(plan_names([a_jpg, a_png, a2], out, None, "webp")) == ["a.webp", "a-3.webp", "a-2.webp"])
+        a_jpeg = img(t / "s" / "a.jpeg")
+        check("a.jpg + a.jpeg en D'origine -> a.jpg, a-2.jpg",
+              names(plan_names([a_jpg, a_jpeg], out, None, "keep")) == ["a.jpg", "a-2.jpg"])
+        check("sortie vide : cover.png -> cover_optimized.webp dans son dossier",
+              plan_names([c1], None, None, "webp")[0]["output"] == c1.parent / "cover_optimized.webp")
+        check("sortie vide : a.jpg + a.png -> a_optimized, a_optimized-2",
+              names(plan_names([a_jpg, a_png], None, None, "webp")) == ["a_optimized.webp", "a_optimized-2.webp"])
+
+        small = img(t / "small.png", (100, 50))
+        r = write_one(small, out / "small.webp", 1280)
+        check("jamais agrandie", (r["width"], r["height"]) == (100, 50))
+        big = write_one(img(t / "big.jpg", (2000, 1000)), out / "big.webp", 1280)
+        check("réduite à la largeur demandée", (big["width"], big["height"]) == (1280, 640))
+        alpha = img(t / "alpha.png", color=(0, 0, 255, 0), mode="RGBA")
+        r = write_one(alpha, out / "alpha.webp", 1280)
+        with Image.open(r["output"]) as o:
+            check("transparence gardée", has_alpha(o))
+
+        gif = t / "anim.gif"
+        frames = [Image.new("RGB", (64, 64), c) for c in [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)] * 3]
+        frames[0].save(gif, save_all=True, append_images=frames[1:], duration=33, loop=0)
+        r = write_one(gif, out / "anim.webp", 1280)
+        with Image.open(r["output"]) as o:
+            fps = o.n_frames / (len(frames) * 0.030)  # durée totale gardée (30 ms par image dans le GIF)
+            o.seek(0)
+            first = o.convert("RGB").getpixel((32, 32))
+        check("GIF 30 i/s -> 15 i/s au plus, image 0 gardée", fps <= MAX_FPS + 0.5 and first[0] > 200 and first[1] < 60)
+
+        src_webp = img(out / "a.webp", fmt="WEBP")
+        check("source a.webp dans le dossier de sortie : refusé (WebP)", check_dirs([src_webp], out, None, "webp") is not None)
+        check("source a.webp dans le dossier de sortie : refusé (D'origine)", check_dirs([src_webp], out, None, "keep") is not None)
+        check("dossier des originaux = sortie : refusé", check_dirs([c1], out, out, "keep") is not None)
+        check("lot sans conflit : accepté", check_dirs([c1, c2], out, orig, "webp") is None)
+        c_opt = img(t / "d1" / "cover_optimized.png")
+        check("sortie vide : une sortie = l'original d'une autre image : refusé",
+              check_dirs([c1, c_opt], None, c1.parent, "webp") is not None)
+        here = Path.cwd()
+        os.chdir(t)
+        try:
+            rel_names = names(plan_names([a_jpg.resolve(), Path("s/a.png")], None, None, "webp"))
+        finally:
+            os.chdir(here)
+        check("même dossier en relatif et en absolu : -2 quand même",
+              rel_names == ["a_optimized.webp", "a_optimized-2.webp"])
+        check("collect : un fichier donné deux fois n'est pris qu'une fois",
+              collect([str(a_jpg), str(a_jpg.parent), str(a_jpg)]) == [a_jpg, a_jpg.parent / "a-2.png", a_jpeg, a_png])
+        hd = write_one(img(t / "huge.png", (2400, 1200)), out / "huge.webp", 800, original=orig / "huge.webp")
+        with Image.open(hd["original"]) as o:
+            check("original HD : écrit, plafonné à 1920 px", o.size == (1920, 960) and hd["width"] == 800)
+
+        folder = t / "dossier"
+        keep, done = img(folder / "photo.jpg"), img(folder / "photo_optimized.webp", fmt="WEBP")
+        img(folder / "photo_optimized-2.webp", fmt="WEBP")
+        skipped: list[Path] = []
+        got = collect([str(folder)], skipped)
+        check("dossier : *_optimized laissés de côté et comptés", got == [keep] and len(skipped) == 2)
+        check("*_optimized choisi seul : accepté", collect([str(done)]) == [done])
+
+        pf = t / "purge"
+        old, new = img(pf / "old.webp", fmt="WEBP"), img(pf / "new.webp", fmt="WEBP")
+        txt = pf / "old.txt"
+        txt.write_text("x")
+        sub = img(pf / "sous" / "old.webp", fmt="WEBP")
+        now = time.time()
+        for f in (old, txt, sub):
+            os.utime(f, (now - 8 * 86400, now - 8 * 86400))
+        os.utime(new, (now - 6 * 86400, now - 6 * 86400))
+        gone = purge_old(pf, 7, now)
+        check("purge_old : vieux .webp effacé, récent, .txt et sous-dossier gardés",
+              gone == [old] and not old.exists() and new.exists() and txt.exists() and sub.exists())
+
+        empty = t / "lot" / "vide.jpg"
+        empty.parent.mkdir()
+        empty.write_bytes(b"")
+        good = img(t / "lot" / "bonne.png")
+        seen: list = []
+        res = run_batch([empty, good], t / "lot-out", 1280, "webp", None, lambda i, n, r, f: seen.append(r))
+        check(".jpg vide en erreur, le lot continue",
+              len(res) == 1 and isinstance(seen[0], Exception) and (t / "lot-out" / "bonne.webp").exists())
+
+        def broken(img_, dest, *a, **k):
+            Path(dest).write_bytes(b"debut")
+            raise OSError("disque plein (simulé)")
+        global save_still
+        saved, save_still = save_still, broken
+        crash = t / "crash"
+        try:
+            write_one(good, crash / "bonne.webp", 1280)
+            raised = False
+        except OSError:
+            raised = True
+        finally:
+            save_still = saved
+        check("erreur pendant l'écriture : ni fichier à moitié écrit ni temporaire",
+              raised and not any(crash.iterdir()))
+
+        argv = sys.argv
+        try:
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                sys.argv = ["x", "process", str(empty), "--preset", "hd", "--out", str(t / "cli")]
+                code_err = main()
+                sys.argv = ["x", "process", str(src_webp), "--preset", "hd", "--out", str(out)]
+                code_refus = main()
+                sys.argv = ["x", "process", str(good), "--preset", "hd", "--out", str(t / "cli"), "--name", "nom"]
+                code_ok = main()
+        finally:
+            sys.argv = argv
+        check("CLI : image illisible -> code 1 ; refus -> code 1 ; --name -> nom.webp, code 0",
+              code_err == 1 and code_refus == 1 and code_ok == 0 and (t / "cli" / "nom.webp").exists())
+
+    print(f"\n{'ÉCHEC' if fails else 'OK'} : {len(fails)} test(s) en échec")
+    return 1 if fails else 0
+
+
 def main() -> int:
+    if sys.argv[1:] == ["--selftest"]:
+        return selftest()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("analyze")
@@ -224,15 +485,26 @@ def main() -> int:
     max_w = args.width or PRESETS[args.preset]
     files = collect(args.images)
     originals = Path(args.originals) if args.originals else None
+    refused = check_dirs(files, Path(args.out), originals, args.format)
+    if refused:
+        print(refused, file=sys.stderr)
+        return 1
     out = []
-    for f in files:
-        name = args.name if args.name and len(files) == 1 else f.stem
-        r = process_one(f, Path(args.out), max_w, args.format, name, originals)
+    for p in plan_names(files, Path(args.out), originals, args.format, args.name):
+        if "error" not in p:
+            try:
+                r = write_one(p["source"], p["output"], max_w, args.format, p["original"])
+            except Exception as exc:  # une image illisible n'arrête pas le lot
+                p["error"] = str(exc) or type(exc).__name__
+        if "error" in p:
+            out.append({"source": str(p["source"]), "error": p["error"]})
+            continue
         if args.manifest:
-            append_manifest(Path(args.manifest), r, name, args.preset or f"{max_w}px", args.object or "", args.note or "")
+            append_manifest(Path(args.manifest), r, p["output"].stem, args.preset or f"{max_w}px",
+                            args.object or "", args.note or "")
         out.append(r)
-    print(json.dumps(out if len(out) > 1 else out[0], ensure_ascii=False, indent=1))
-    return 0
+    print(json.dumps(out if len(out) != 1 else out[0], ensure_ascii=False, indent=1))
+    return 1 if any("error" in r for r in out) else 0
 
 
 if __name__ == "__main__":
