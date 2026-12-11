@@ -29,7 +29,7 @@ bascule soleil/lune en haut à droite ; au premier lancement, l'outil suit le mo
    collés dans la barre du haut (séparés par `;`, puis Entrée). Une image déjà dans la file n'est pas ajoutée
    deux fois ; un chemin introuvable ou un fichier d'un autre format est signalé en bas de la fenêtre.
 2. **Taille max** : la largeur maximale selon l'usage de l'image (HD par défaut), ou **Personnalisée…**.
-3. **Format** : **WebP** (recommandé), ou **D'origine** (JPEG, PNG ou GIF optimisé).
+3. **Format** : **WebP** (recommandé), ou **D'origine** (JPEG, PNG, GIF et WebP gardent leur format ; BMP et TIFF passent en WebP).
 4. **Sortie** : par défaut, chaque image optimisée va dans le dossier de son original, avec `_optimized` à la
    fin du nom (`D:\Photos\cover.jpg` → `D:\Photos\cover_optimized.webp`). Un dossier choisi garde les noms
    d'origine ; la croix revient au réglage par défaut. Deux images qui donneraient le même fichier ne
@@ -67,7 +67,7 @@ pendant un lot demande confirmation ; l'image en cours se termine avant la ferme
 
 - Une image n'est **jamais agrandie** : si elle est déjà plus petite que la taille choisie, elle garde sa taille.
 - La **transparence** est gardée (PNG ou WebP transparent → WebP transparent).
-- Les **GIF animés** passent en WebP animé, ou restent en GIF réduit avec « Garder le format ». La cadence
+- Les **GIF animés** passent en WebP animé, ou restent en GIF réduit avec **D'origine**. La cadence
   est plafonnée à **15 images/s** : des images sont retirées, mais la durée de l'animation ne change pas.
 - Qualité WebP 80 pour les images optimisées, 92 pour les originaux HD ; JPEG 85.
 - Formats lus : JPG, PNG, WebP, GIF, BMP, TIFF.

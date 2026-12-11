@@ -27,7 +27,7 @@ ORIGINALS = APP_DIR / "originals"
 KEEP_DAYS = 7
 SETTINGS = Path(os.environ.get("APPDATA") or Path.home()) / "ImageOptimizer" / "settings.json"
 SIZE_NAMES = {k: v.split(" (")[0] for k, v in core.PRESET_LABELS.items()}  # « HD (1280px) » -> « HD »
-# Couleurs de docs/propositions-interface.html (objet C) : sombre « Ardoise » et clair, comme Video Clip.
+# Couleurs de la maquette retenue : sombre « Ardoise » et clair, comme Video Clip.
 THEMES = {
     "ardoise": {"bg": "#10141c", "pn": "#161b25", "dk": "#0b0e14", "ln": "#253041", "mu": "#8b97ab",
                 "ac": "#3fb6ff", "on": "#0b0e14", "tx": "#e6edf7", "g": "#ffb547", "ok": "#4fd1a5",
@@ -120,7 +120,7 @@ QLabel[warn="true"] {{ color: {c['tx']}; background: {c['dk']}; border-left: 3px
 QLabel#qtitle {{ font-weight: 600; font-size: 12px; }}
 QLabel#qempty {{ color: {c['mu']}; font-size: 12px; border: 1px dashed {c['ln']}; border-radius: 6px; }}
 QLineEdit {{ background: {c['dk']}; border: 1px solid {c['ln']}; border-radius: 6px; padding: 6px 8px;
-            selection-background-color: {c['ac']}; selection-color: {c['on']}; }}
+            selection-background-color: {c['ac']}; selection-color: {c['on']}; placeholder-text-color: {c['mu']}; }}
 QLineEdit:focus {{ border-color: {c['ac']}; }}
 QLineEdit:disabled {{ color: {c['mu']}; }}
 QPushButton {{ background: transparent; border: 1px solid {c['ln']}; border-radius: 6px; padding: 6px 12px; }}
@@ -273,7 +273,7 @@ class Switch(QCheckBox):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(T["ac"] if on else T["ln"]))
         p.drawRoundedRect(QRectF(x, y, 30, 16), 8, 8)
-        p.setBrush(QColor(T["on"] if on else "#ffffff"))
+        p.setBrush(QColor(T["on"] if on else T["mu"]))
         p.drawEllipse(QRectF(x + (16 if on else 2), y + 2, 12, 12))
 
 
@@ -389,6 +389,7 @@ class Card(QFrame):
     def refresh(self) -> None:
         it, r = self.item, self.item.result
         out = Path(r["output"]).name if r.get("output") else it.path.name
+        self.name.ensurePolished()  # sinon police d'avant le QSS (12 px) au premier affichage
         self.name.setText(QFontMetrics(self.name.font()).elidedText(out, Qt.ElideMiddle, 130))  # l'extension reste lisible
         self.name.setToolTip(f"{it.path}\n→ {r['output']}" if r.get("output") else str(it.path))
         self.setAccessibleName(out)
@@ -399,7 +400,7 @@ class Card(QFrame):
         ic, color, text = STATES[it.state]
         self.sicon.setPixmap(icon(ic, T[color], 12).pixmap(12, 12))
         self.state.setText(gain(it.kb, r["size_kb"]) if it.state == "done" else text)
-        self.state.setStyleSheet(f"color: {T[color]}; font-weight: 700" if it.state in ("done", "now") else "")
+        self.state.setStyleSheet(f"color: {T[color]}; font-weight: 700" if it.state in ("done", "now", "error") else "")
         self.setToolTip(it.error if it.state == "error" else "")
         self.setAccessibleDescription(f"erreur : {it.error}" if it.state == "error" else self.state.text())
         self.bar.setVisible(it.state == "now")

@@ -102,6 +102,10 @@
     "displayName": "Étiquette",
     "purpose": "Sections, poids, états, messages."
    },
+   "label-bold": {
+    "displayName": "Étiquette en gras",
+    "purpose": "Taille choisie, état d'une carte (en cours, gain, erreur)."
+   },
    "action": {
     "displayName": "Action",
     "purpose": "Optimiser, Ouvrir le dossier, choix cochés."

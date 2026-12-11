@@ -33,6 +33,10 @@ typography:
     fontFamily: "Segoe UI Variable Text, Segoe UI, sans-serif"
     fontSize: "12px"
     fontWeight: 400
+  label-bold:
+    fontFamily: "Segoe UI Variable Text, Segoe UI, sans-serif"
+    fontSize: "12px"
+    fontWeight: 700
   action:
     fontFamily: "Segoe UI Variable Text, Segoe UI, sans-serif"
     fontSize: "13px"
@@ -81,7 +85,7 @@ components:
   taille-selected:
     backgroundColor: "{colors.ardoise-accent}"
     textColor: "{colors.ardoise-sur-accent}"
-    typography: "{typography.label}"
+    typography: "{typography.label-bold}"
     rounded: "{rounded.sm}"
     padding: "3px 2px"
   taille:
@@ -93,6 +97,7 @@ components:
   segment-selected:
     backgroundColor: "{colors.ardoise-accent}"
     textColor: "{colors.ardoise-sur-accent}"
+    typography: "{typography.action}"
     rounded: "{rounded.sm}"
     padding: "4px 6px"
   segment:
@@ -138,7 +143,7 @@ Le centre change selon le moment : une zone de dépôt en pointillés quand la f
 l'image choisie ou en cours avec sa ligne de chiffres pendant le travail (n°11), le bilan en grand à la fin du lot
 (n°10). L'app existe en deux thèmes de même structure, **Ardoise** (sombre) et **Clair** ; au premier lancement
 elle suit Windows, la bascule soleil/lune garde ensuite le choix. Les jetons du code (`THEMES` et `qss()` dans
-`src/image_optimizer_gui.py`) reprennent ceux de la maquette retenue (`docs/propositions-interface.html`, objet `C`),
+`src/image_optimizer_gui.py`) reprennent ceux de la maquette retenue,
 sauf trois couleurs de texte assombries en Clair pour tenir 4,5:1.
 
 **Key Characteristics:**
@@ -169,10 +174,11 @@ Deux palettes jumelles : chaque rôle existe en Ardoise et en Clair, le code ne 
 - **Creux** (`*-creux`) : le fond du centre, des champs, de la ligne de garde-fou et de la carte choisie.
 - **Fond** (`*-fond`) : le fond de la fenêtre.
 - **Panneau** (`*-panneau`) : la barre d'entrée, les réglages, la file, le pied, les infobulles.
-- **Trait** (`*-trait`) : les bordures de 1 px, le pourtour des vignettes, l'interrupteur éteint, le bouton
-  désactivé, la barre de défilement de la file.
+- **Trait** (`*-trait`) : les bordures de 1 px, le fond des vignettes (avant l'image), la piste de l'interrupteur
+  éteint, le bouton désactivé, la barre de défilement de la file.
 - **Texte doux** (`*-texte-doux`) : les étiquettes de section (« Taille max », « Sortie »), les poids et états des
-  cartes, les messages du pied, les options non choisies. Au moins 4,8:1 sur le panneau et le creux.
+  cartes, les messages du pied, les options non choisies, le texte d'aide des champs, le rond de l'interrupteur
+  éteint. Au moins 4,8:1 sur le panneau et le creux.
 - **Texte** (`*-texte`) : le texte et les icônes.
 
 ### Named Rules
@@ -235,7 +241,7 @@ La ligne de garde-fou est un bloc creux avec un filet de 3 px à gauche.
 ## Components
 
 ### Buttons
-- **Shape :** coins de 6 px, trait de 1 px.
+- **Shape :** coins de 6 px, trait de 1 px (2 px pour le primaire).
 - **Primaire (Optimiser N images, Ouvrir le dossier) :** fond accent, texte sur-accent en gras, pleine largeur du
   panneau, icône teinte en sur-accent. Au focus, contour en couleur du texte. Désactivé : fond trait, texte doux.
   Pendant le lot : « Optimisation · 4 / 7 » grisé, barre de progression dessous.
@@ -261,8 +267,8 @@ La ligne de garde-fou est un bloc creux avec un filet de 3 px à gauche.
 
 ### Inputs / Fields
 - **Style :** fond creux, trait, coins de 6 px, marges 6 × 8. Au focus, trait accent ; sélection en accent.
-- **Interrupteur (Original HD) :** icône, libellé, pilule à droite : accent et rond sur-accent allumé, trait et
-  rond blanc éteint ; anneau accent au focus.
+- **Interrupteur (Original HD) :** icône, libellé, pilule à droite : accent et rond sur-accent allumé, piste trait et
+  rond texte doux éteint ; anneau accent au focus.
 - **Ligne de garde-fou :** fond creux, filet d'alerte à gauche, texte normal en 12px ; elle dit pourquoi Optimiser
   est grisé (largeur invalide, image du lot écrasée, sortie dans le dossier des originaux).
 
