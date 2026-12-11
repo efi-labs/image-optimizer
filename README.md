@@ -12,8 +12,9 @@ Tout se fait sur le PC : aucune connexion, aucun compte, aucune clé.
 ## Télécharger
 
 [**ImageOptimizer.exe**](https://github.com/efi-labs/image-optimizer/releases/latest/download/ImageOptimizer.exe)
-(Windows 10 et 11, environ 44 Mo, rien à installer). Toutes les versions sont sur la page
-[Releases](https://github.com/efi-labs/image-optimizer/releases).
+(Windows 10 et 11, environ 44 Mo, rien à installer). Dernière version :
+[v2.2.0](https://github.com/efi-labs/image-optimizer/releases/tag/v2.2.0) (rotation, recadrage, photos redressées
+d'après l'EXIF). Toutes les versions sont sur la page [Releases](https://github.com/efi-labs/image-optimizer/releases).
 
 L'exe n'est pas signé : au premier lancement, Windows SmartScreen peut afficher « Windows a protégé votre
 ordinateur ». Cliquez sur **Informations complémentaires**, puis **Exécuter quand même**. Si vous préférez,
