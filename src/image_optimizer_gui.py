@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -330,9 +331,21 @@ class DropZone(QWidget):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAccessibleName("Drop images or a folder, or click to choose files")
 
+    def mousePressEvent(self, e) -> None:
+        self.pressed = e.button() == Qt.LeftButton
+
     def mouseReleaseEvent(self, e) -> None:
-        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.clicked.emit()
+        if getattr(self, "pressed", False) and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()  # un relâchement sans appui ici (dialogue qui se ferme) ne compte pas
+        self.pressed = False
+
+    def focusInEvent(self, e) -> None:
+        self.update()
+        super().focusInEvent(e)
+
+    def focusOutEvent(self, e) -> None:
+        self.update()
+        super().focusOutEvent(e)
 
     def keyPressEvent(self, e) -> None:
         if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
@@ -347,7 +360,7 @@ class DropZone(QWidget):
         r = QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
         tint = QColor(T["ac"])
         tint.setAlphaF(0.06)
-        pen = QPen(QColor(T["ac"]), 2, Qt.DashLine)
+        pen = QPen(QColor(T["tx"] if self.hasFocus() else T["ac"]), 2, Qt.DashLine)  # focus clavier visible
         p.setPen(pen)
         p.setBrush(tint)
         p.drawRoundedRect(r, 12, 12)
@@ -620,6 +633,31 @@ def drag_rect(start: tuple, mode: str, dx: float, dy: float, w: float, h: float,
         return x0, y0, x1, y1
     x0, y0, x1, y1 = adjust(start, mode, dx, dy, w, h)
     return min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)
+
+
+def crop_box(it: Item) -> tuple | None:
+    """Cadre que pose Crop, en fractions de l'image tournée : 10 % des bords, ou après une rotation libre le plus
+    grand rectangle sans coin vide (rentré de 1 %) ; None s'il ferait moins de 8 px (le moteur le refuserait)."""
+    w, h = (it.h, it.w) if it.turns % 2 else (it.w, it.h)
+    if not (w and h):
+        return None
+    a = math.radians(abs(it.angle))
+    sa, ca = math.sin(a), math.cos(a)
+    bw, bh = w * ca + h * sa, w * sa + h * ca  # boîte englobante de l'image tournée
+    if not it.angle:
+        return (0.1, 0.1, 0.9, 0.9) if min(w, h) * 0.8 >= 8 else None
+    else:  # rectangle inscrit (cas du côté court limitant, sinon formule générale)
+        long, short = max(w, h), min(w, h)
+        if short <= 2 * sa * ca * long:
+            x = short / 2
+            iw, ih = (x / sa, x / ca) if w >= h else (x / ca, x / sa)
+        else:
+            c2 = ca * ca - sa * sa
+            iw, ih = (w * ca - h * sa) / c2, (h * ca - w * sa) / c2
+        fw, fh = 0.99 * iw / bw, 0.99 * ih / bh
+    if min(fw * bw, fh * bh) < 8:
+        return None
+    return (1 - fw) / 2, (1 - fh) / 2, (1 + fw) / 2, (1 + fh) / 2
 
 
 def edited(img: QImage, edit: dict) -> QImage:
@@ -1080,8 +1118,12 @@ class App(QWidget):
             w.blockSignals(False)
         cropped = bool(it and it.crop)
         self.crop_btn.setText("Full image" if cropped else "Crop")
+        fm = self.crop_btn.fontMetrics()  # même place pour les deux textes : Reset ne bouge pas à la bascule
+        pad = self.crop_btn.sizeHint().width() - fm.horizontalAdvance(self.crop_btn.text())
+        self.crop_btn.setMinimumWidth(pad + fm.horizontalAdvance("Full image"))
         self.crop_btn.setProperty("icon_name", "arrows-maximize" if cropped else "crop")
         self.crop_btn.setAccessibleName("Back to the full image" if cropped else "Crop the image")
+        self.crop_btn.setEnabled(on and (cropped or crop_box(it) is not None))  # image trop petite : pas de cadre
         self.reset_btn.setEnabled(on and bool(it and it.edit()))
         self.crop_hint.setText("Editing is off while a batch runs" if self.busy() else "")
         self.apply_icons()  # icônes grisées ou non, Crop / Full image
@@ -1108,7 +1150,7 @@ class App(QWidget):
     def _crop(self) -> None:
         """Crop : un cadre à 10 % des bords, à tirer ensuite ; Full image : cadre retiré, image entière."""
         if self._editable():
-            self.current.crop = None if self.current.crop else (0.1, 0.1, 0.9, 0.9)
+            self.current.crop = None if self.current.crop else crop_box(self.current)
             self._edited()
 
     def _reset(self) -> None:
@@ -1401,7 +1443,7 @@ class App(QWidget):
     def pick_folder(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Image folder", self._last_dir())
         if folder:
-            self._remember_dir(Path(folder).parent if Path(folder).parent != Path(folder) else Path(folder))
+            self._remember_dir(Path(folder))
             self.add_paths([folder])
 
     def _last_dir(self) -> str:
@@ -1602,10 +1644,9 @@ class App(QWidget):
         done = [it for it in items if it.state == "done"]
         b, a = sum(it.kb for it in done), sum(it.result["size_kb"] for it in done)
         num = f"<b style='color:{T['tx']}'>{kb0(abs(b - a))}</b>"
-        if done:  # pourcentage du lot juste après le poids, vert gras (alerte si le lot grossit)
-            num += f" &nbsp;<b style='color:{T['ok'] if a <= b else T['g']}'>{gain(b, a)}</b>"
+        pct = f" &nbsp;<b style='color:{T['ok'] if a <= b else T['g']}'>{gain(b, a)}</b>" if done else ""
         saved = ((f"saved so far: {num}" if self.busy() else f"saved: {num}") if a <= b else
-                 f"{num} more" + (" so far" if self.busy() else "")) if done else "nothing optimized yet"
+                 f"{num} more" + (" so far" if self.busy() else "")) + pct if done else "nothing optimized yet"
         self.bars.setAccessibleDescription("; ".join(
             f"{it.path.name}: {kb0(it.kb)} → {kb0(it.result['size_kb'])}" if it.state == "done" else
             f"{it.path.name}: {kb0(it.kb)}, {STATES[it.state][2] or it.state}" for it in items[:200]))

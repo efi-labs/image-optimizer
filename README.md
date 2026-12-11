@@ -44,7 +44,9 @@ mode de Windows.
 
 1. **Ajouter des images** : **Files** ou **Folder**, un glisser-déposer sur la fenêtre, ou des chemins
    collés dans la barre du haut (séparés par `;`, puis Entrée). Une image déjà dans la file n'est pas ajoutée
-   deux fois ; un chemin introuvable ou un fichier d'un autre format est signalé en bas de la fenêtre.
+   deux fois ; un chemin introuvable ou un fichier d'un autre format est signalé en bas de la fenêtre. Un clic
+   sur la zone de dépôt ouvre aussi le choix de fichiers. **Files** et **Folder** s'ouvrent dans le dernier
+   dossier choisi.
 2. **Max width** : la largeur maximale selon l'usage de l'image (HD par défaut), ou **Custom…**.
 3. **Format** : **WebP** (recommandé), ou **Keep** (JPEG, PNG, GIF et WebP gardent leur format ; BMP et TIFF
    passent en WebP).
@@ -62,14 +64,16 @@ mode de Windows.
    - **Preview** : l'image en cours, ou celle dont on a cliqué la carte, avec sa taille en pixels et son
      poids avant → après. Avant de lancer le lot, on peut y **retoucher l'image choisie** : tourner d'un quart
      de tour (boutons à gauche et à droite), tourner librement de −45° à 45° (**Angle**, curseur ou degrés),
-     et **recadrer** en tirant un cadre sur l'image (**Maj** garde le rapport, **Alt** tire depuis le centre,
-     le cadre reste dans l'image). **Full image** retire le cadre, **Reset** retire tout. Chaque image garde sa
+     et **recadrer** : **Crop** pose un cadre à tirer sur l'image (**Maj** garde le rapport, **Alt** tire depuis
+     le centre, le cadre reste dans l'image ; ces touches sont rappelées au survol du bouton). Le bouton devient
+     alors **Full image**, qui retire le cadre ; **Reset**, à sa gauche, retire tout. Chaque image garde sa
      retouche jusqu'à l'export ; l'original HD reçoit la même. Après une rotation libre, les coins vides sont
-     transparents (WebP, PNG, GIF) ou blancs (JPEG), sauf si le cadre les laisse dehors ;
+     transparents (WebP, PNG, GIF) ou blancs (JPEG), sauf si le cadre les laisse dehors (après une rotation libre, **Crop** pose d'emblée le plus grand cadre
+     sans coin vide) ;
    - **Compare** : la même image avant et après, coupée par un rideau à faire glisser (souris, ou flèches
      gauche / droite) ; le poids de chaque côté est écrit sur l'image ;
    - **Weight** : tout le lot en barres, poids d'origine et poids obtenu, hachuré pour l'image en cours, et
-     le poids déjà gagné.
+     le poids déjà gagné avec le pourcentage du lot.
 8. **Fin du lot** : le bilan s'affiche au centre (poids total avant → après, gain, erreurs, dossier).
    **Open folder** l'ouvre, **Redo** relance toute la file avec les réglages du moment, **Clear** vide la
    file. Un clic sur un onglet ou une carte quitte le bilan.
