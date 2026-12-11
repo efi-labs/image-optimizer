@@ -17,7 +17,7 @@ from PySide6.QtGui import (QBrush, QColor, QCursor, QFont, QFontMetrics, QIcon, 
                            QRegion, QTransform)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider,
+                               QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSlider, QStyle,
                                QSpinBox,
                                QStackedWidget, QVBoxLayout, QWidget)
 
@@ -686,6 +686,18 @@ class Elided(QLabel):
                    QFontMetrics(self.font()).elidedText(self.text(), Qt.ElideRight, self.width()))
 
 
+class Slider(QSlider):
+    """Curseur où un clic n'importe où dans son cadre met la poignée sous la souris (puis on glisse), au lieu de
+    seulement prendre le focus ou d'avancer d'un pas."""
+
+    def mousePressEvent(self, e) -> None:
+        if e.button() == Qt.LeftButton:
+            half = 8  # demi-poignée (14 px) + trait de focus
+            self.setValue(QStyle.sliderValueFromPosition(self.minimum(), self.maximum(),
+                                                          round(e.position().x()) - half, self.width() - 2 * half))
+        super().mousePressEvent(e)  # la poignée est maintenant sous la souris : le glissé continue
+
+
 class Editor(QWidget):
     """Onglet Preview : l'image tournée en direct (rotation de l'Item) et son cadre à tirer, comme dans Video Clip :
     Maj garde le rapport, Alt tire depuis le centre, le cadre reste dans l'image tournée."""
@@ -1082,7 +1094,7 @@ class App(QWidget):
         self.rot_right = self._button("", "rotate-clockwise", lambda: self._turn(1))
         self.rot_right.setToolTip("Rotate 90° right")
         self.rot_right.setAccessibleName("Rotate 90 degrees right")
-        self.angle_slider = QSlider(Qt.Horizontal, minimum=-179, maximum=180, cursor=Qt.PointingHandCursor)  # rotation totale, comme le champ
+        self.angle_slider = Slider(Qt.Horizontal, minimum=-179, maximum=180, cursor=Qt.PointingHandCursor)  # rotation totale, comme le champ
         self.angle_slider.setMinimumWidth(140)  # jusqu'à 374 px : un degré par pixel quand la place le permet
         self.angle_slider.setMaximumWidth(374)
         self.angle_slider.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
