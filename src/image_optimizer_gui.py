@@ -287,7 +287,7 @@ class Item:
         return {"rotate": rot, "crop": self.crop} if rot or self.crop else None
 
     def edit_text(self) -> str:
-        parts = [f"rotated {self.rotation():g}°".replace("-", "−")] if self.rotation() % 360 else []
+        parts = [f"rotated {self.total()}°".replace("-", "−")] if self.total() else []  # comme le champ des degrés
         return " · ".join(parts + (["cropped"] if self.crop else []))
 
 
@@ -1083,8 +1083,12 @@ class App(QWidget):
         self.rot_right.setToolTip("Rotate 90° right")
         self.rot_right.setAccessibleName("Rotate 90 degrees right")
         self.angle_slider = QSlider(Qt.Horizontal, minimum=-179, maximum=180, cursor=Qt.PointingHandCursor)  # rotation totale, comme le champ
-        self.angle_slider.setFixedWidth(140)
-        self.angle_slider.setAccessibleName("Total rotation in degrees")
+        self.angle_slider.setMinimumWidth(140)  # jusqu'à 374 px : un degré par pixel quand la place le permet
+        self.angle_slider.setMaximumWidth(374)
+        self.angle_slider.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.angle_slider.setPageStep(10)
+        self.angle_slider.setAccessibleName("Rotation slider")
+        self.angle_slider.setToolTip("Total rotation · arrows: 1° · Page Up / Down: 10°")
         self.angle_spin = QSpinBox(minimum=-179, maximum=180, suffix="°", wrapping=True)  # rotation totale
         self.angle_spin.setButtonSymbols(QSpinBox.NoButtons)  # flèches du clavier et molette
         self.angle_spin.setKeyboardTracking(False)  # valeur tapée prise à Entrée ou en sortant, pas à chaque chiffre
@@ -1103,7 +1107,7 @@ class App(QWidget):
         self.crop_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         angle = self._muted("Angle")
         for w in (self.rot_left, self.rot_right, angle, self.angle_slider, self.angle_spin, self.reset_btn):
-            row.addWidget(w)
+            row.addWidget(w, 3 if w is self.angle_slider else 0)
         row.addSpacing(8)
         row.addWidget(self.crop_hint, 1)
         row.addWidget(self.crop_btn)
@@ -1161,7 +1165,7 @@ class App(QWidget):
             it.turns, it.angle, it.crop, it.last_crop = turns, angle, None, None
             self._edited()
         else:
-            self._sync_edit()  # 180 tapé sur −180 : même rotation, champ remis d'accord
+            self._sync_edit()  # même rotation : curseur et champ remis d'accord
 
     def _crop(self) -> None:
         """Crop : remet le dernier cadre de l'image, sinon pose le cadre par défaut ; Full : retire le cadre (gardé)."""

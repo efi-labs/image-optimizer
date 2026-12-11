@@ -314,7 +314,7 @@ les poignées du cadre de retouche sont des carrés de 8 px, sans arrondi. La li
 Une ligne entre les onglets et la vue, dans Preview seulement, pour l'image au centre, 6 px entre les éléments.
 À gauche : deux boutons ordinaires à icône seule, Tabler `rotate` et `rotate-clockwise` tournées de 180° (pointe
 en haut, ↺ et ↻ ; quart de tour, nom accessible et infobulle « Rotate 90° left / right ») ; « Angle » en texte
-doux ; le curseur de −179 à 180, 140 px, et le champ des degrés, 64 px, qui montrent la même rotation totale
+doux ; le curseur de −179 à 180, de 140 à 374 px selon la place (un degré par pixel au plus large ; flèches 1°, Page 10°, infobulle), et le champ des degrés, 64 px, qui montrent la même rotation totale
 (« -6° », en boucle, infobulle « Total rotation: the 90° buttons add to it, or type a value ») ; une
 valeur tapée est prise à Entrée. Puis « Reset », bouton à icône seule (`arrow-back-up`, infobulle « Reset rotation
 to 0° ») : il remet seulement la rotation à 0, et il est grisé quand elle vaut 0. Puis 8 px et une
