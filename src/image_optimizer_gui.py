@@ -39,7 +39,8 @@ THEMES = {
               "at": "#285fcb"},  # g, ok, at : assombris pour 4,5:1 sur le fond gris (page : #e5484d, #16875c)
 }
 T = dict(THEMES["ardoise"])  # thème en cours, lu par les widgets dessinés à la main
-DEFAULTS = {"theme": None, "preset": "hd", "width": 1000, "format": "webp", "out": "", "keep_orig": False}
+DEFAULTS = {"theme": None, "preset": "hd", "width": 1000, "format": "webp", "out": "", "keep_orig": False,
+            "last_dir": ""}
 
 
 def load_settings() -> dict:
@@ -57,6 +58,7 @@ def load_settings() -> dict:
         "format": isinstance(data.get("format"), str) and data["format"] in ("webp", "keep"),
         "out": isinstance(data.get("out"), str) and (not data["out"] or Path(data["out"]).is_absolute()),
         "keep_orig": isinstance(data.get("keep_orig"), bool),
+        "last_dir": isinstance(data.get("last_dir"), str) and (not data["last_dir"] or Path(data["last_dir"]).is_absolute()),
     }
     return {k: data[k] if ok[k] else v for k, v in DEFAULTS.items()}
 
@@ -317,11 +319,26 @@ class Switch(QCheckBox):
 
 
 class DropZone(QWidget):
-    """Zone de dépôt (propositions n°6 et 13) : cadre pointillé, icône, deux lignes."""
+    """Zone de dépôt (propositions n°6 et 13) : cadre pointillé, icône, deux lignes ; un clic ouvre le choix de
+    fichiers, comme Files."""
+    clicked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
         self.setMinimumSize(320, 220)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName("Drop images or a folder, or click to choose files")
+
+    def mouseReleaseEvent(self, e) -> None:
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+
+    def keyPressEvent(self, e) -> None:
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
 
     def paintEvent(self, _) -> None:
         p = QPainter(self)
@@ -347,7 +364,7 @@ class DropZone(QWidget):
         p.setFont(f)
         p.setPen(QColor(T["mu"]))
         p.drawText(QRectF(r.left(), cy + 16, r.width(), 20), Qt.AlignCenter,
-                   "JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the bar")
+                   "JPG, PNG, WebP, GIF, BMP, TIFF · click to choose files, or paste paths in the bar")
 
 
 def fit(img: QImage, w: float, h: float) -> QRectF:
@@ -647,7 +664,7 @@ class Editor(QWidget):
         if item is not self.item or not editable:  # un glissé commencé sur une autre image ne s'y écrit pas
             self.drag = self.rect_v = None
         self.img, self.text, self.item, self.editable = img, text, item, editable
-        self.setAccessibleName("Image preview" + (", drag on the image to crop" if editable else ""))
+        self.setAccessibleName("Image preview" + (", drag the frame to crop" if editable and item and item.crop else ""))
         self.update()
 
     def _size(self) -> tuple[float, float]:
@@ -713,7 +730,9 @@ class Editor(QWidget):
         sc, ox, oy, vw, vh = self._geo()
         x, y = e.position().x(), e.position().y()
         rv = self._crop_v()
-        mode = grab(self._wrect(rv) if rv else None, x, y)
+        if not rv:
+            return  # recadrage pas activé (bouton Crop)
+        mode = grab(self._wrect(rv), x, y)
         if mode:
             start = rv
         else:  # un nouveau cadre part du point cliqué (dans l'image)
@@ -726,13 +745,14 @@ class Editor(QWidget):
         x, y = e.position().x(), e.position().y()
         if self.drag and e.buttons() & Qt.LeftButton:
             self._drag_to(x, y, e.modifiers())
-        elif self.editable and self.img and self.item:
-            rv = self._crop_v()
-            self.setCursor(CURSORS[grab(self._wrect(rv) if rv else None, x, y)])
+        elif self.editable and self.img and self.item and self._crop_v():
+            self.setCursor(CURSORS[grab(self._wrect(self._crop_v()), x, y)])
         else:
             self.unsetCursor()
 
     def _drag_to(self, x: float, y: float, keys) -> None:
+        if not self.drag:
+            return
         mode, start, sx, sy = self.drag
         sc, _, _, vw, vh = self._geo()
         self.rect_v = drag_rect(start, mode, (x - sx) / sc, (y - sy) / sc, vw, vh,
@@ -763,11 +783,10 @@ class Editor(QWidget):
             return  # simple clic : le cadre ne change pas
         sc, _, _, vw, vh = self._geo()
         x0, y0, x1, y1 = rv
-        full = x0 <= 0.5 and y0 <= 0.5 and x1 >= vw - 0.5 and y1 >= vh - 0.5
         k = self.item.w / self.img.width() if self.item.w else 1  # pixels de l'aperçu -> pixels de l'image
         tiny = min(x1 - x0, y1 - y0) * sc < 6 or min(x1 - x0, y1 - y0) * k < 8  # un clic, ou moins que le moteur accepte
         if not tiny:
-            self.item.crop = None if full else (x0 / vw, y0 / vh, x1 / vw, y1 / vh)
+            self.item.crop = (x0 / vw, y0 / vh, x1 / vw, y1 / vh)  # tiré sur toute l'image : reste un cadre (Full image le retire)
         self.update()
         self.changed.emit()
 
@@ -924,6 +943,7 @@ class App(QWidget):
         center.layout().addWidget(self._edit_bar())
         self.stack = QStackedWidget()
         self.drop = DropZone()
+        self.drop.clicked.connect(self.pick_files)
         self.picture = Editor()
         self.picture.changed.connect(self._edited)
         self.curtain = Curtain()
@@ -1027,21 +1047,20 @@ class App(QWidget):
         self.angle_spin.setAccessibleName("Free rotation in degrees")
         self.angle_slider.valueChanged.connect(self._angle)
         self.angle_spin.valueChanged.connect(self._angle)
-        self.full_btn = self._button("Full image", "arrows-maximize", self._full)
-        self.full_btn.setToolTip("Remove the crop")
+        self.crop_btn = self._button("Crop", "crop", self._crop)  # bascule : Crop pose un cadre, Full image le retire
+        self.crop_btn.setToolTip("Drag to crop · Shift: ratio · Alt: from center")
         self.reset_btn = self._button("Reset", "arrow-back-up", self._reset)
         self.reset_btn.setToolTip("Remove rotation and crop")
-        self.crop_hint = Elided("Drag to crop · Shift: ratio · Alt: from center")
+        self.crop_hint = Elided("")  # seulement « Editing is off while a batch runs »
         self.crop_hint.setProperty("muted", True)
-        self.crop_hint.setToolTip("Drag on the image to crop. Shift keeps the ratio, Alt resizes from the center.")
         self.crop_hint.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         angle = self._muted("Angle")
         for w in (self.rot_left, self.rot_right, angle, self.angle_slider, self.angle_spin):
             row.addWidget(w)
         row.addSpacing(8)
         row.addWidget(self.crop_hint, 1)
-        row.addWidget(self.full_btn)
         row.addWidget(self.reset_btn)
+        row.addWidget(self.crop_btn)
         return self.edit_box
 
     def _editable(self) -> bool:
@@ -1053,16 +1072,19 @@ class App(QWidget):
         """Barre de retouche d'accord avec l'image choisie."""
         self.edit_box.setVisible(bool(self.items) and not self.summary and self.tab == "preview")
         on, it = self._editable(), self.current
-        for w in (self.rot_left, self.rot_right, self.angle_slider, self.angle_spin, self.full_btn, self.reset_btn):
+        for w in (self.rot_left, self.rot_right, self.angle_slider, self.angle_spin, self.crop_btn, self.reset_btn):
             w.setEnabled(on)
         for w in (self.angle_slider, self.angle_spin):
             w.blockSignals(True)
             w.setValue(round(it.angle) if it else 0)
             w.blockSignals(False)
-        self.full_btn.setEnabled(on and bool(it and it.crop))
+        cropped = bool(it and it.crop)
+        self.crop_btn.setText("Full image" if cropped else "Crop")
+        self.crop_btn.setProperty("icon_name", "arrows-maximize" if cropped else "crop")
+        self.crop_btn.setAccessibleName("Back to the full image" if cropped else "Crop the image")
         self.reset_btn.setEnabled(on and bool(it and it.edit()))
-        self.crop_hint.setText("Drag to crop · Shift: ratio · Alt: from center" if on else
-                               "Editing is off while a batch runs" if self.busy() else "")
+        self.crop_hint.setText("Editing is off while a batch runs" if self.busy() else "")
+        self.apply_icons()  # icônes grisées ou non, Crop / Full image
 
     def _edited(self) -> None:
         """Rotation ou cadre changé : l'aperçu, la ligne de chiffres et la barre suivent ; un résultat déjà écrit
@@ -1083,9 +1105,10 @@ class App(QWidget):
             self.current.angle, self.current.crop = v, None
             self._edited()
 
-    def _full(self) -> None:
+    def _crop(self) -> None:
+        """Crop : un cadre à 10 % des bords, à tirer ensuite ; Full image : cadre retiré, image entière."""
         if self._editable():
-            self.current.crop = None
+            self.current.crop = None if self.current.crop else (0.1, 0.1, 0.9, 0.9)
             self._edited()
 
     def _reset(self) -> None:
@@ -1363,19 +1386,32 @@ class App(QWidget):
 
     def apply_icons(self) -> None:
         for b, name in self.themed:
+            name = b.property("icon_name") or name  # bouton qui change d'icône (Crop / Full image)
             col = T["on"] if b.objectName() == "go" and b.isEnabled() else T["mu"] if (b.property("flat") or not b.isEnabled()) else T["tx"]
             b.setIcon(icon(name, col))
 
     # --- entrées -------------------------------------------------------------------------------------------
     def pick_files(self) -> None:
         exts = " ".join(f"*{e}" for e in sorted(core.IMAGE_EXT))
-        files, _ = QFileDialog.getOpenFileNames(self, "Images", "", f"Images ({exts})")
+        files, _ = QFileDialog.getOpenFileNames(self, "Images", self._last_dir(), f"Images ({exts})")
+        if files:
+            self._remember_dir(Path(files[0]).parent)
         self.add_paths(files)
 
     def pick_folder(self) -> None:
-        folder = QFileDialog.getExistingDirectory(self, "Image folder")
+        folder = QFileDialog.getExistingDirectory(self, "Image folder", self._last_dir())
         if folder:
+            self._remember_dir(Path(folder).parent if Path(folder).parent != Path(folder) else Path(folder))
             self.add_paths([folder])
+
+    def _last_dir(self) -> str:
+        """Dernier dossier ouvert par Files ou Folder ; vide (dossier par défaut de Windows) s'il n'existe plus."""
+        d = self.conf.get("last_dir", "")
+        return d if d and Path(d).is_dir() else ""
+
+    def _remember_dir(self, d: Path) -> None:
+        self.conf["last_dir"] = str(d)
+        save_settings(self.conf)
 
     def pick_out(self) -> None:
         folder = QFileDialog.getExistingDirectory(self, "Output folder", self.conf["out"])
@@ -1566,6 +1602,8 @@ class App(QWidget):
         done = [it for it in items if it.state == "done"]
         b, a = sum(it.kb for it in done), sum(it.result["size_kb"] for it in done)
         num = f"<b style='color:{T['tx']}'>{kb0(abs(b - a))}</b>"
+        if done:  # pourcentage du lot juste après le poids, vert gras (alerte si le lot grossit)
+            num += f" &nbsp;<b style='color:{T['ok'] if a <= b else T['g']}'>{gain(b, a)}</b>"
         saved = ((f"saved so far: {num}" if self.busy() else f"saved: {num}") if a <= b else
                  f"{num} more" + (" so far" if self.busy() else "")) if done else "nothing optimized yet"
         self.bars.setAccessibleDescription("; ".join(
