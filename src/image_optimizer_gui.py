@@ -1082,17 +1082,16 @@ class App(QWidget):
         self.rot_right = self._button("", "rotate-clockwise", lambda: self._turn(1))
         self.rot_right.setToolTip("Rotate 90° right")
         self.rot_right.setAccessibleName("Rotate 90 degrees right")
-        self.angle_slider = QSlider(Qt.Horizontal, minimum=-45, maximum=45, cursor=Qt.PointingHandCursor)
+        self.angle_slider = QSlider(Qt.Horizontal, minimum=-179, maximum=180, cursor=Qt.PointingHandCursor)  # rotation totale, comme le champ
         self.angle_slider.setFixedWidth(140)
-        self.angle_slider.setAccessibleName("Free rotation in degrees")
+        self.angle_slider.setAccessibleName("Total rotation in degrees")
         self.angle_spin = QSpinBox(minimum=-179, maximum=180, suffix="°", wrapping=True)  # rotation totale
         self.angle_spin.setButtonSymbols(QSpinBox.NoButtons)  # flèches du clavier et molette
         self.angle_spin.setKeyboardTracking(False)  # valeur tapée prise à Entrée ou en sortant, pas à chaque chiffre
         self.angle_spin.setFixedWidth(64)
         self.angle_spin.setToolTip("Total rotation: the 90° buttons add to it, or type a value")
         self.angle_spin.setAccessibleName("Total rotation in degrees")
-        self.angle_slider.valueChanged.connect(  # angle fin : les quarts de tour ne bougent pas (pas de saut à ±45)
-            lambda v: self._set_rotation(self.current.turns, v) if self.current else None)
+        self.angle_slider.valueChanged.connect(self._rotate)
         self.angle_spin.valueChanged.connect(self._rotate)
         self.crop_btn = self._button("Crop", "crop", self._crop)  # bascule : Crop pose un cadre, Full le retire
         self.crop_btn.setToolTip("Drag to crop · Shift: ratio · Alt: from center")
@@ -1121,7 +1120,7 @@ class App(QWidget):
         on, it = self._editable(), self.current
         for w in (self.rot_left, self.rot_right, self.angle_slider, self.angle_spin, self.crop_btn, self.reset_btn):
             w.setEnabled(on)
-        for w, v in ((self.angle_slider, round(it.angle) if it else 0), (self.angle_spin, it.total() if it else 0)):
+        for w, v in ((self.angle_slider, it.total() if it else 0), (self.angle_spin, it.total() if it else 0)):
             w.blockSignals(True)
             w.setValue(v)
             w.blockSignals(False)
@@ -1147,20 +1146,17 @@ class App(QWidget):
 
     def _turn(self, step: int) -> None:
         if self._editable():
-            self._set_rotation(self.current.turns + step, self.current.angle)  # l'angle fin reste
+            self._rotate(self.current.total() + 90 * step)
 
     def _rotate(self, total: int) -> None:
-        """Rotation totale (champ des degrés, Reset) : découpée en quarts de tour et angle libre de −45 à 45."""
-        q = round(total / 90)
-        self._set_rotation(q, total - q * 90)
-
-    def _set_rotation(self, turns: int, angle: int) -> None:
-        """Quarts de tour et angle fin (curseur, boutons 90°, champ) ; le cadre, qui ne correspond plus à l'image
-        tournée, est retiré et oublié."""
+        """Rotation totale, une seule valeur pour le curseur, le champ, les boutons 90° et Reset (−179 à 180) ;
+        rangée en quarts de tour exacts + reste (le moteur fait les quarts sans flou). Le cadre, qui ne correspond
+        plus à l'image tournée, est retiré et oublié."""
         it = self.current
         if not self._editable():
             return
-        turns %= 4
+        q = round(total / 90)
+        turns, angle = q % 4, total - q * 90
         if (turns, angle) != (it.turns, it.angle):
             it.turns, it.angle, it.crop, it.last_crop = turns, angle, None, None
             self._edited()
