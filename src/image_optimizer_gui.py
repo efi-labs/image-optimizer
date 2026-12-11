@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtCore import QObject, QPointF, QRectF, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QImage, QPainter, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
@@ -139,12 +139,17 @@ QPushButton[pill="true"]:checked:focus, QPushButton[seg="true"]:checked:focus {{
 QLabel#thumb {{ background: {c['ln']}; border-radius: 4px; }}
 QPushButton[flat="true"] {{ border: none; padding: 3px 6px; border-radius: 4px; color: {c['mu']}; font-size: 12px; }}
 QPushButton[flat="true"]:hover, QPushButton[flat="true"]:focus {{ background: {c['dk']}; color: {c['tx']}; }}
-QScrollArea, #queue_in {{ background: transparent; border: none; }}
+QScrollArea, #queue_in, #bars {{ background: transparent; border: none; }}
 QScrollBar:horizontal {{ background: transparent; height: 8px; margin: 0; }}
 QScrollBar::handle:horizontal {{ background: {c['ln']}; border-radius: 4px; min-width: 40px; }}
 QScrollBar::handle:horizontal:hover {{ background: {c['mu']}; }}
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {{ background: none; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {c['ln']}; border-radius: 4px; min-height: 40px; }}
+QScrollBar::handle:vertical:hover {{ background: {c['mu']}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; }}
 QPushButton#go {{ background: {c['ac']}; color: {c['on']}; font-weight: 700; border: 2px solid {c['ac']}; padding: 7px; }}
 QPushButton#go:focus {{ border-color: {c['tx']}; }}
 QPushButton#go:disabled {{ background: {c['ln']}; color: {c['mu']}; border-color: {c['ln']}; }}
@@ -159,7 +164,7 @@ class _Sig(QObject):
     step = Signal(int, str, object)  # rang de l'image, « now » / « done » / « error », résultat ou message
     end = Signal()
     thumb = Signal(object, object)  # Item, (QImage, largeur, hauteur) ou message d'erreur
-    preview = Signal(object, object)  # Item, QImage ou message d'erreur
+    preview = Signal(object, object)  # clé (Item.key, "src" ou "out"), QImage ou message d'erreur
 
 
 class Batch(QRunnable):
@@ -213,20 +218,21 @@ class Thumb(QRunnable):
 
 
 class Preview(QRunnable):
-    """L'image au centre, réduite à 1600 px par Pillow en fond (une capture de 3440 px ne gèle pas la fenêtre)."""
+    """Une image du centre (l'original ou l'image obtenue), réduite à 1600 px par Pillow en fond
+    (une capture de 3440 px ne gèle pas la fenêtre)."""
 
-    def __init__(self, item: Item, sig: _Sig) -> None:
+    def __init__(self, k: tuple, path: Path, sig: _Sig) -> None:
         super().__init__()
-        self.item, self.sig = item, sig
+        self.k, self.path, self.sig = k, path, sig
 
     def run(self) -> None:
         try:
-            with Image.open(self.item.path) as img:
+            with Image.open(self.path) as img:
                 img.draft("RGB", (1600, 1600))
                 img.thumbnail((1600, 1600))
-                self.sig.preview.emit(self.item, to_qimage(img))
+                self.sig.preview.emit(self.k, to_qimage(img))
         except Exception as e:
-            self.sig.preview.emit(self.item, nice_error(str(e) or type(e).__name__))
+            self.sig.preview.emit(self.k, nice_error(str(e) or type(e).__name__))
 
 
 class Item:
@@ -336,6 +342,162 @@ class Picture(QWidget):
         p.drawImage(QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h), self.img)
 
 
+def fit(img: QImage, w: float, h: float) -> QRectF:
+    """Rectangle de l'image ajustée à la place (w × h), centrée, sans agrandir au-delà de 2x."""
+    s = min(w / img.width(), h / img.height(), 2.0)
+    return QRectF((w - img.width() * s) / 2, (h - img.height() * s) / 2, img.width() * s, img.height() * s)
+
+
+def tag(p: QPainter, text: str, x: float, y: float, right: bool = False) -> None:
+    """Étiquette posée sur l'image (n°7) : texte blanc gras sur noir à 60 %."""
+    f = QFont(p.font())
+    f.setPixelSize(12)
+    f.setBold(True)
+    p.setFont(f)
+    w = QFontMetrics(f).horizontalAdvance(text) + 12
+    r = QRectF(x - w if right else x, y, w, 20)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(0, 0, 0, 153))
+    p.drawRoundedRect(r, 4, 4)
+    p.setPen(QColor("#ffffff"))
+    p.drawText(r, Qt.AlignCenter, text)
+
+
+class Curtain(QWidget):
+    """Onglet Compare (n°7) : l'original à gauche du rideau, l'image obtenue à droite, rideau à faire glisser
+    (souris, ou flèches gauche / droite au clavier)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.before: QImage | None = None
+        self.after: QImage | None = None
+        self.labels = ("", "")
+        self.text = ""
+        self.split = 0.5
+        self.setMinimumSize(200, 160)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setCursor(Qt.SizeHorCursor)
+        self.setAccessibleName("Before and after comparison, use left and right arrows to move the divider")
+
+    def show_pair(self, before, after, labels: tuple[str, str], text: str = "") -> None:
+        self.before, self.after, self.labels, self.text = before, after, labels, text
+        self.update()
+
+    def _rect(self) -> QRectF | None:
+        return fit(self.before, self.width(), self.height()) if self.before and not self.before.isNull() else None
+
+    def _move(self, x: float) -> None:
+        r = self._rect()
+        if r:
+            self.split = min(1.0, max(0.0, (x - r.left()) / r.width()))
+            self.update()
+
+    def mousePressEvent(self, e) -> None:
+        self._move(e.position().x())
+
+    def mouseMoveEvent(self, e) -> None:
+        self._move(e.position().x())
+
+    def keyPressEvent(self, e) -> None:
+        step = {Qt.Key_Left: -0.05, Qt.Key_Right: 0.05}.get(e.key())
+        if step is None:
+            return super().keyPressEvent(e)
+        self.split = min(1.0, max(0.0, self.split + step))
+        self.update()
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)
+        r = self._rect()
+        if not r:
+            p.setPen(QColor(T["mu"]))
+            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self.text)
+            return
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setRenderHint(QPainter.Antialiasing)
+        has_after = bool(self.after and not self.after.isNull())
+        x = r.left() + r.width() * (self.split if has_after else 1.0)
+        p.save()
+        p.setClipRect(QRectF(r.left(), r.top(), x - r.left(), r.height()))
+        p.drawImage(r, self.before)
+        p.restore()
+        if has_after:
+            p.save()
+            p.setClipRect(QRectF(x, r.top(), r.right() - x, r.height()))
+            p.drawImage(r, self.after)  # même cadre : l'image obtenue, plus petite, est mise à l'échelle de l'original
+            p.restore()
+            p.setPen(QPen(QColor(T["g"]), 2))
+            p.drawLine(QPointF(x, r.top() - 6), QPointF(x, r.bottom() + 6))
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(T["g"]))
+            p.drawEllipse(QPointF(x, r.center().y()), 13, 13)
+            icon("arrows-horizontal", T["on"]).paint(p, int(x - 8), int(r.center().y() - 8), 16, 16)
+            if self.hasFocus():
+                p.setPen(QPen(QColor(T["tx"]), 2))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(QPointF(x, r.center().y()), 16, 16)
+        tag(p, self.labels[0], r.left() + 8, r.top() + 8)
+        if has_after:
+            tag(p, self.labels[1], r.right() - 8, r.top() + 8, right=True)
+
+
+class Bars(QWidget):
+    """Onglet Weight (n°12) : une barre par image du lot, poids d'origine en trait, poids obtenu en accent,
+    hachuré pour l'image en cours ; gain à droite."""
+
+    ROW = 24
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.items: list[Item] = []
+
+    def show_items(self, items: list[Item]) -> None:
+        self.items = items
+        self.setFixedHeight(max(1, len(items)) * self.ROW)
+        self.update()
+
+    def paintEvent(self, _) -> None:
+        if not self.items:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        f = QFont(self.font())
+        f.setPixelSize(12)
+        fm = QFontMetrics(f)
+        top = max(max(it.kb, it.result.get("size_kb", 0)) for it in self.items) or 1
+        name_w, val_w = 160, 70
+        bar_w = max(40, self.width() - name_w - val_w - 16)
+        for i, it in enumerate(self.items):
+            y = i * self.ROW
+            mid = y + self.ROW / 2
+            p.setFont(f)
+            p.setPen(QColor(T["tx"]))
+            p.drawText(QRectF(0, y, name_w, self.ROW), Qt.AlignVCenter,
+                       fm.elidedText(it.path.name, Qt.ElideMiddle, name_w - 4))
+            x0 = name_w + 8
+            p.setPen(QPen(QColor(T["mu"]), 1))
+            p.setBrush(QColor(T["ln"]))
+            p.drawRoundedRect(QRectF(x0, mid - 7, bar_w * it.kb / top, 14), 3, 3)
+            p.setPen(Qt.NoPen)
+            if it.state == "done":
+                p.setBrush(QColor(T["ac"]))
+                p.drawRoundedRect(QRectF(x0, mid - 7, max(2.0, bar_w * it.result["size_kb"] / top), 14), 3, 3)
+            elif it.state == "now":
+                p.setBrush(QBrush(QColor(T["ac"]), Qt.BDiagPattern))
+                p.drawRoundedRect(QRectF(x0, mid - 7, bar_w * it.kb / top * 0.6, 14), 3, 3)
+            if it.state == "done":
+                grew = it.result["size_kb"] > it.kb
+                text, color, bold = gain(it.kb, it.result["size_kb"]), T["g"] if grew else T["ok"], True
+            elif it.state == "error":
+                text, color, bold = "error", T["g"], True
+            else:
+                text, color, bold = kb0(it.kb), T["mu"], False
+            f2 = QFont(f)
+            f2.setBold(bold)
+            p.setFont(f2)
+            p.setPen(QColor(color))
+            p.drawText(QRectF(self.width() - val_w, y, val_w, self.ROW), Qt.AlignVCenter | Qt.AlignRight, text)
+
+
 STATES = {"wait": ("clock", "mu", "en attente"), "now": ("loader-2", "at", "en cours"),
           "done": ("circle-check", "ok", ""), "error": ("alert-triangle", "g", "erreur")}
 
@@ -434,7 +596,8 @@ class App(QWidget):
         self.batch_conf: dict = {}  # réglages du dernier lot, pour son bilan
         self.pinned = False  # une carte cliquée pendant le lot : l'aperçu ne suit plus l'image en cours
         self.summary = False  # bilan du lot au centre (n°10)
-        self.preview: tuple | None = None  # (Item, QImage ou message) affiché au centre
+        self.tab = "preview"  # onglet du centre : preview, compare, weight
+        self.pics: dict = {}  # images du centre : (Item.key, "src" ou "out") -> QImage, message, ou None (en cours)
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)  # le lot
         self.thumbs = QThreadPool(self)
@@ -469,12 +632,32 @@ class App(QWidget):
         mid = QHBoxLayout()
         mid.setSpacing(0)
         center = self._panel("center", QVBoxLayout(), (14, 14, 14, 14))
+        center.layout().setSpacing(10)
+        tabs = QHBoxLayout()
+        tabs.setSpacing(4)
+        self.tabs = QButtonGroup(self)
+        for text, k in (("Preview", "preview"), ("Compare", "compare"), ("Weight", "weight")):
+            b = QPushButton(text, checkable=True, cursor=Qt.PointingHandCursor)
+            b.setProperty("seg", True)
+            b.setProperty("key", k)
+            self.tabs.addButton(b)
+            tabs.addWidget(b)
+        self.tabs.buttonClicked.connect(self._tab_clicked)
+        self.tabs_box = QWidget()
+        self.tabs_box.setLayout(tabs)
+        tabs.setContentsMargins(0, 0, 0, 0)
+        center.layout().addWidget(self.tabs_box)
         self.stack = QStackedWidget()
         self.drop = DropZone()
-        self.stack.addWidget(self.drop)
-        self.stack.addWidget(self._preview_page())
-        self.stack.addWidget(self._summary_page())
-        center.layout().addWidget(self.stack)
+        self.picture = Picture()
+        self.curtain = Curtain()
+        self.stack.addWidget(self.drop)  # 0
+        self.stack.addWidget(self.picture)  # 1 Preview
+        self.stack.addWidget(self._summary_page())  # 2 bilan
+        self.stack.addWidget(self.curtain)  # 3 Compare
+        self.stack.addWidget(self._weight_page())  # 4 Weight
+        center.layout().addWidget(self.stack, 1)
+        center.layout().addLayout(self._caption_row())
         mid.addWidget(center, 1)
         mid.addWidget(self._inspector())
         root.addLayout(mid, 1)
@@ -547,13 +730,8 @@ class App(QWidget):
         lab.setProperty("muted", True)
         return lab
 
-    def _preview_page(self) -> QWidget:
-        page = QWidget()
-        lay = QVBoxLayout(page)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
-        self.picture = Picture()
-        lay.addWidget(self.picture, 1)
+    def _caption_row(self) -> QHBoxLayout:
+        """Ligne de chiffres sous Preview et Compare : nom, pixels avant → après, poids, gain."""
         row = QHBoxLayout()
         row.setSpacing(12)
         row.addStretch(1)
@@ -561,10 +739,27 @@ class App(QWidget):
         self.cap_name.setStyleSheet("font-weight: 600")
         self.cap_px, self.cap_kb = self._muted(""), self._muted("")
         self.cap_gain = QLabel()
-        for w in (self.cap_name, self.cap_px, self.cap_kb, self.cap_gain):
+        self.caption = (self.cap_name, self.cap_px, self.cap_kb, self.cap_gain)
+        for w in self.caption:
             row.addWidget(w, 0, Qt.AlignBaseline)  # tailles différentes : même ligne de base
         row.addStretch(1)
-        lay.addLayout(row)
+        return row
+
+    def _weight_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.bars = Bars()
+        self.bars.setObjectName("bars")
+        self.bars_area = QScrollArea(widgetResizable=True)
+        self.bars_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.bars_area.setWidget(self.bars)
+        self.legend = self._muted("")
+        lay.addStretch(1)  # barres et légende centrées en hauteur (n°12) ; un long lot défile
+        lay.addWidget(self.bars_area, 100)
+        lay.addWidget(self.legend)
+        lay.addStretch(1)
         return page
 
     def _summary_page(self) -> QWidget:
@@ -904,32 +1099,69 @@ class App(QWidget):
     def select(self, item: Item) -> None:
         self.current, self.summary = item, False
         self.pinned = self.busy()
+        if self.tab == "weight":  # un clic sur une carte montre l'image
+            self.tab = "preview"
         for it in self.items:
             it.card.refresh()
         self._center()
 
+    def _tab_clicked(self, b) -> None:
+        self.tab, self.summary = b.property("key"), False
+        self._center()
+
+    def _pic(self, it: Item, which: str):
+        """Image du centre, chargée en fond la première fois ; les images des autres cartes sont oubliées."""
+        k = (it.key, which)
+        if k not in self.pics:
+            keep = {x: v for x, v in self.pics.items() if x[0] == it.key}
+            if len(keep) < len(self.pics):
+                self.previews.clear()  # chargements en attente d'une autre image : inutiles
+            self.pics = keep
+            self.pics[k] = None
+            self.previews.start(Preview(k, it.path if which == "src" else Path(it.result["output"]), self.sig))
+        return self.pics[k]
+
     # --- centre : aperçu (n°11) ou bilan (n°10) ------------------------------------------------------------
     def _center(self) -> None:
+        self.tabs_box.setVisible(bool(self.items))
+        for w in self.caption:
+            w.setVisible(bool(self.items) and not self.summary and self.tab != "weight")
         if not self.items:
             self.stack.setCurrentIndex(0)
             return
+        self.tabs.setExclusive(False)  # le bilan n'a pas d'onglet : aucun n'est coché
+        for b in self.tabs.buttons():
+            b.setChecked(not self.summary and b.property("key") == self.tab)
+        self.tabs.setExclusive(True)
         if self.summary:
             self.stack.setCurrentIndex(2)
             self._fill_summary()
             return
-        self.stack.setCurrentIndex(1)
+        if self.tab == "weight":
+            self.stack.setCurrentIndex(4)
+            self._fill_weight()
+            return
         if self.current not in self.items:  # sans clic : la première image, sa carte marquée
             self.current = self.items[0]
             for k in self.items:
                 k.card.refresh()
         it = self.current
-        if not self.preview or self.preview[0] is not it:
-            self.preview = (it, None)
-            self.previews.clear()
-            self.previews.start(Preview(it, self.sig))
-        img = self.preview[1]
-        self.picture.show_image(img if isinstance(img, QImage) else None,
-                                img if isinstance(img, str) else "Chargement…")
+        src = self._pic(it, "src")
+        wait = "Loading…"
+        if self.tab == "compare":
+            self.stack.setCurrentIndex(3)
+            if it.state == "done":
+                out = self._pic(it, "out")
+                self.curtain.show_pair(src if isinstance(src, QImage) else None,
+                                       out if isinstance(out, QImage) else None,
+                                       (f"Before · {kb0(it.kb)}", f"After · {kb0(it.result['size_kb'])}"),
+                                       src if isinstance(src, str) else wait)
+            else:
+                self.curtain.show_pair(src if isinstance(src, QImage) else None, None, ("Before", ""),
+                                       src if isinstance(src, str) else wait)
+        else:
+            self.stack.setCurrentIndex(1)
+            self.picture.show_image(src if isinstance(src, QImage) else None, src if isinstance(src, str) else wait)
         r = it.result
         self.cap_name.setText(Path(r["output"]).name if r.get("output") else it.path.name)
         if it.state == "done":
@@ -942,11 +1174,24 @@ class App(QWidget):
             self.cap_kb.setText(kb0(it.kb))
             self.cap_gain.setText(f"erreur : {it.error}" if it.state == "error" else STATES[it.state][2])
             self.cap_gain.setStyleSheet(f"color: {T['g'] if it.state == 'error' else T['mu']}")
+            if self.tab == "compare" and it.state != "error":
+                self.cap_gain.setText("optimize it to compare before and after")
 
-    def _preview_done(self, item: Item, img) -> None:
-        if self.preview and self.preview[0] is item:
-            self.preview = (item, img)
+    def _preview_done(self, k: tuple, img) -> None:
+        if k in self.pics:  # sinon : une autre image a été choisie entre-temps
+            self.pics[k] = img
             self._center()
+
+    def _fill_weight(self) -> None:
+        items = self.batch_items or self.items
+        self.bars.show_items(items)
+        self.bars_area.setMaximumHeight(self.bars.height() + 2)
+        done = [it for it in items if it.state == "done"]
+        b, a = sum(it.kb for it in done), sum(it.result["size_kb"] for it in done)
+        saved = (f"saved so far: <b style='color:{T['tx']}'>{kb0(b - a)}</b>" if self.busy() else
+                 f"saved: <b style='color:{T['tx']}'>{kb0(b - a)}</b>") if done else "nothing optimized yet"
+        self.legend.setText(f"<span style='color:{T['mu']}'>■</span> before &nbsp; "
+                            f"<span style='color:{T['ac']}'>■</span> after &nbsp;&nbsp; {saved}")
 
     def _fill_summary(self) -> None:
         ok = [it for it in self.batch_items if it.state == "done"]
@@ -1000,7 +1245,7 @@ class App(QWidget):
         for it in self.items:
             it.card.setParent(None)  # retirée tout de suite de la file
             it.card.deleteLater()
-        self.items, self.batch_items, self.current, self.summary, self.preview = [], [], None, False, None
+        self.items, self.batch_items, self.current, self.summary, self.pics = [], [], None, False, {}
         self.say("File vidée.")
         self._sync()
 
@@ -1013,6 +1258,7 @@ class App(QWidget):
         self.batch_conf = {"max_w": max_w, "mode": self.conf["format"], "out": self.out_dir(),
                            "originals": self.originals()}
         self.summary, self.pinned = False, False
+        self.pics = {k: v for k, v in self.pics.items() if k[1] == "src"}  # les images obtenues vont être réécrites
         for it in self.batch_items:
             it.state, it.result, it.error = "wait", {}, ""
             it.card.refresh()
