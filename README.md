@@ -21,33 +21,43 @@ lancez l'outil depuis le code source (voir plus bas).
 
 ## Utiliser l'interface
 
-Une seule fenêtre : les images arrivent en haut, la zone de travail est au centre, les réglages à droite avec
-le bouton **Optimiser**, et la file des images en cartes en bas. Mode sombre (Ardoise) ou clair, avec la
-bascule soleil/lune en haut à droite ; au premier lancement, l'outil suit le mode de Windows.
+L'interface est en anglais. Une seule fenêtre : les images arrivent en haut, la zone de travail est au centre,
+les réglages à droite avec le bouton **Optimize**, et la file des images (**Queue**) en cartes en bas. Mode
+sombre (Ardoise) ou clair, avec la bascule soleil/lune en haut à droite ; au premier lancement, l'outil suit le
+mode de Windows.
 
-1. **Ajouter des images** : **Fichiers** ou **Dossier**, un glisser-déposer sur la fenêtre, ou des chemins
+1. **Ajouter des images** : **Files** ou **Folder**, un glisser-déposer sur la fenêtre, ou des chemins
    collés dans la barre du haut (séparés par `;`, puis Entrée). Une image déjà dans la file n'est pas ajoutée
    deux fois ; un chemin introuvable ou un fichier d'un autre format est signalé en bas de la fenêtre.
-2. **Taille max** : la largeur maximale selon l'usage de l'image (HD par défaut), ou **Personnalisée…**.
-3. **Format** : **WebP** (recommandé), ou **D'origine** (JPEG, PNG, GIF et WebP gardent leur format ; BMP et TIFF passent en WebP).
-4. **Sortie** : par défaut, chaque image optimisée va dans le dossier de son original, avec `_optimized` à la
+2. **Max width** : la largeur maximale selon l'usage de l'image (HD par défaut), ou **Custom…**.
+3. **Format** : **WebP** (recommandé), ou **Keep** (JPEG, PNG, GIF et WebP gardent leur format ; BMP et TIFF
+   passent en WebP).
+4. **Output** : par défaut, chaque image optimisée va dans le dossier de son original, avec `_optimized` à la
    fin du nom (`D:\Photos\cover.jpg` → `D:\Photos\cover_optimized.webp`). Un dossier choisi garde les noms
    d'origine ; la croix revient au réglage par défaut. Deux images qui donneraient le même fichier ne
    s'écrasent pas : la 2e reçoit `-2`. Les fichiers `*_optimized` d'un dossier ajouté sont laissés de côté,
    pour ne pas réoptimiser un résultat.
 5. **Original HD** (option) : garde aussi une copie WebP de haute qualité, à la taille d'origine plafonnée à
    1920 px, dans le dossier `originals` à côté de l'exe. Ces copies sont **gardées 7 jours**, puis effacées
-   au lancement suivant ; **Ouvrir** montre ce dossier.
-6. **Optimiser** : la file est traitée en fond, image par image. Chaque carte passe de « en attente » à
-   « en cours », puis donne son poids avant → après et son gain. Au centre, l'image en cours, ou celle dont on
-   a cliqué la carte, avec sa taille en pixels et son poids avant → après.
-7. **Fin du lot** : le bilan s'affiche au centre (poids total avant → après, gain, erreurs, dossier).
-   **Ouvrir le dossier** l'ouvre, **Refaire** relance toute la file avec les réglages du moment, **Vider**
-   vide la file.
+   au lancement suivant ; **Open** montre ce dossier.
+6. **Optimize** : la file est traitée en fond, image par image. Chaque carte passe de « waiting » à
+   « working », puis donne son poids avant → après et son gain.
+7. **Le centre a trois onglets** :
+   - **Preview** : l'image en cours, ou celle dont on a cliqué la carte, avec sa taille en pixels et son
+     poids avant → après ;
+   - **Compare** : la même image avant et après, coupée par un rideau à faire glisser (souris, ou flèches
+     gauche / droite) ; le poids de chaque côté est écrit sur l'image ;
+   - **Weight** : tout le lot en barres, poids d'origine et poids obtenu, hachuré pour l'image en cours, et
+     le poids déjà gagné.
+8. **Fin du lot** : le bilan s'affiche au centre (poids total avant → après, gain, erreurs, dossier).
+   **Open folder** l'ouvre, **Redo** relance toute la file avec les réglages du moment, **Clear** vide la
+   file. Un clic sur un onglet ou une carte quitte le bilan.
+
+![Onglets Compare et Weight](docs/tabs.png)
 
 Une image illisible n'arrête pas le lot : sa carte passe en erreur (le message est dans l'infobulle), et les
 autres sont traitées. Un dossier qui ferait écraser une image du lot (sortie = dossier d'une source `.webp`,
-ou sortie dans le dossier des originaux) est refusé : Optimiser se grise et une ligne dit pourquoi. Chaque
+ou sortie dans le dossier des originaux) est refusé : Optimize se grise et une ligne dit pourquoi. Chaque
 fichier est écrit sous un nom temporaire puis renommé : jamais de fichier à moitié écrit. Fermer la fenêtre
 pendant un lot demande confirmation ; l'image en cours se termine avant la fermeture.
 
@@ -61,13 +71,13 @@ pendant un lot demande confirmation ; l'image en cours se termine avant la ferme
 | HD | 1280 px | image large d'une page (par défaut) |
 | Semi HD | 1400 px | capture d'écran détaillée |
 | Full HD | 1920 px | image plein écran |
-| Personnalisée | au choix | |
+| Custom | au choix | |
 
 ### Règles appliquées
 
 - Une image n'est **jamais agrandie** : si elle est déjà plus petite que la taille choisie, elle garde sa taille.
 - La **transparence** est gardée (PNG ou WebP transparent → WebP transparent).
-- Les **GIF animés** passent en WebP animé, ou restent en GIF réduit avec **D'origine**. La cadence
+- Les **GIF animés** passent en WebP animé, ou restent en GIF réduit avec **Keep**. La cadence
   est plafonnée à **15 images/s** : des images sont retirées, mais la durée de l'animation ne change pas.
 - Qualité WebP 80 pour les images optimisées, 92 pour les originaux HD ; JPEG 85.
 - Formats lus : JPG, PNG, WebP, GIF, BMP, TIFF.

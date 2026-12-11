@@ -1,6 +1,6 @@
 {
  "schemaVersion": 2,
- "generatedAt": "2026-12-11T01:38:54",
+ "generatedAt": "2026-12-11T12:00:00",
  "title": "Design System: Image Optimizer",
  "extensions": {
   "colorMeta": {
@@ -96,19 +96,19 @@
   "typographyMeta": {
    "body": {
     "displayName": "Corps",
-    "purpose": "Boutons, champs, noms des cartes."
+    "purpose": "Boutons, champs, onglets, noms des cartes."
    },
    "label": {
     "displayName": "Étiquette",
-    "purpose": "Sections, poids, états, messages."
+    "purpose": "Sections, poids, états, messages, noms et légende de Weight."
    },
    "label-bold": {
     "displayName": "Étiquette en gras",
-    "purpose": "Taille choisie, état d'une carte (en cours, gain, erreur)."
+    "purpose": "Taille choisie, état d'une carte, gain d'une barre de Weight, étiquettes Before / After de Compare."
    },
    "action": {
     "displayName": "Action",
-    "purpose": "Optimiser, Ouvrir le dossier, choix cochés."
+    "purpose": "Optimize, Open folder, format et onglet choisis."
    },
    "depot": {
     "displayName": "Dépôt",
@@ -120,7 +120,7 @@
    },
    "bilan-gain": {
     "displayName": "Gain du bilan",
-    "purpose": "Gain en % et en Ko, en vert."
+    "purpose": "Gain en % et en KB, en vert."
    }
   },
   "shadows": [],
@@ -133,15 +133,15 @@
    "kind": "button",
    "refersTo": "button-primary",
    "description": "Le bouton plein : lance le lot.",
-   "html": "<button class=\"ds-go\">Optimiser 7 images</button>",
+   "html": "<button class=\"ds-go\">Optimize 7 images</button>",
    "css": ".ds-go{background:#3fb6ff;color:#0b0e14;font:700 13px 'Segoe UI',sans-serif;border:2px solid #3fb6ff;border-radius:6px;padding:7px;width:204px}.ds-go:focus-visible{border-color:#e6edf7;outline:none}.ds-go:disabled{background:#253041;color:#8b97ab;border-color:#253041}"
   },
   {
    "name": "Bouton",
    "kind": "button",
    "refersTo": "button",
-   "description": "Fichiers, Dossier, Sortie, Refaire.",
-   "html": "<button class=\"ds-btn\">Fichiers</button>",
+   "description": "Files, Folder, Output, Redo.",
+   "html": "<button class=\"ds-btn\">Files</button>",
    "css": ".ds-btn{background:transparent;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:6px;padding:6px 12px}.ds-btn:hover,.ds-btn:focus-visible{border-color:#3fb6ff;outline:none}"
   },
   {
@@ -156,16 +156,16 @@
    "name": "Champ",
    "kind": "input",
    "refersTo": "input",
-   "description": "Chemins collés, largeur personnalisée.",
-   "html": "<input class=\"ds-in\" placeholder=\"Colle un chemin\">",
-   "css": ".ds-in{background:#0b0e14;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:6px;padding:6px 8px}.ds-in:focus{border-color:#3fb6ff;outline:none}"
+   "description": "Chemins collés, largeur personnalisée (Custom…).",
+   "html": "<input class=\"ds-in\" placeholder=\"Paste a path, or choose files or a folder\">",
+   "css": ".ds-in{background:#0b0e14;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:6px;padding:6px 8px}.ds-in::placeholder{color:#8b97ab}.ds-in:focus{border-color:#3fb6ff;outline:none}"
   },
   {
    "name": "Carte de la file",
    "kind": "card",
    "refersTo": "carte",
    "description": "Vignette, nom, poids avant → après, gain.",
-   "html": "<div class=\"ds-card\"><span class=\"th\"></span><div><div>frieren.webp</div><div class=\"mu\">133 Ko → 59 Ko</div><div class=\"ok\">−55 %</div></div></div>",
+   "html": "<div class=\"ds-card\"><span class=\"th\"></span><div><div>frieren.webp</div><div class=\"mu\">133 KB → 59 KB</div><div class=\"ok\">−55%</div></div></div>",
    "css": ".ds-card{display:flex;gap:8px;align-items:center;width:188px;height:48px;padding:6px 8px;border:1px solid #3fb6ff;border-radius:6px;background:#0b0e14;color:#e6edf7;font:400 13px 'Segoe UI',sans-serif}.ds-card .th{width:44px;height:44px;border-radius:4px;background:#253041}.ds-card .mu{color:#8b97ab;font-size:12px}.ds-card .ok{color:#4fd1a5;font-size:12px;font-weight:700}"
   },
   {
@@ -173,24 +173,48 @@
    "kind": "custom",
    "refersTo": null,
    "description": "Centre quand la file est vide.",
-   "html": "<div class=\"ds-drop\"><b>Dépose des images ou un dossier</b><span>JPG, PNG, WebP, GIF, BMP, TIFF</span></div>",
+   "html": "<div class=\"ds-drop\"><b>Drop images or a folder</b><span>JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the bar</span></div>",
    "css": ".ds-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:360px;height:180px;border:2px dashed #3fb6ff;border-radius:12px;background:rgb(63 182 255/.06);color:#e6edf7;font:700 15px 'Segoe UI',sans-serif}.ds-drop span{color:#8b97ab;font:400 12px 'Segoe UI',sans-serif}"
+  },
+  {
+   "name": "Onglets du centre",
+   "kind": "nav",
+   "refersTo": "segment-selected",
+   "description": "Preview, Compare, Weight : segments du Format, parts égales au-dessus du centre ; aucun coché au bilan.",
+   "html": "<div class=\"ds-tabs\"><button>Preview</button><button class=\"on\">Compare</button><button>Weight</button></div>",
+   "css": ".ds-tabs{display:flex;gap:4px;width:420px}.ds-tabs button{flex:1;background:transparent;color:#8b97ab;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:4px;padding:4px 6px}.ds-tabs button:hover,.ds-tabs button:focus-visible{border-color:#3fb6ff;outline:none}.ds-tabs .on{background:#3fb6ff;color:#0b0e14;font-weight:700;border-color:#3fb6ff}.ds-tabs .on:focus-visible{border:2px solid #e6edf7}"
+  },
+  {
+   "name": "Compare",
+   "kind": "custom",
+   "refersTo": null,
+   "description": "Rideau avant / après : original à gauche, image obtenue à droite, même cadre ; souris ou flèches (pas de 5 %).",
+   "html": "<div class=\"ds-cmp\" tabindex=\"0\"><div class=\"a\"></div><div class=\"b\"></div><i class=\"ln\"></i><span class=\"kn\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0b0e14\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 8l-4 4l4 4\"/><path d=\"M17 8l4 4l-4 4\"/><path d=\"M3 12l18 0\"/></svg></span><em class=\"l\">Before · 1,277 KB</em><em class=\"r\">After · 145 KB</em></div>",
+   "css": ".ds-cmp{position:relative;width:360px;height:200px;background:#0b0e14;cursor:ew-resize;outline:none}.ds-cmp .a,.ds-cmp .b{position:absolute;top:0;bottom:0}.ds-cmp .a{left:0;width:50%;background:#253041}.ds-cmp .b{right:0;width:50%;background:#161b25}.ds-cmp .ln{position:absolute;left:179px;top:-6px;bottom:-6px;width:2px;background:#ffb547}.ds-cmp .kn{position:absolute;left:167px;top:87px;width:26px;height:26px;border-radius:50%;background:#ffb547;display:flex;align-items:center;justify-content:center}.ds-cmp:focus-visible .kn{outline:2px solid #e6edf7;outline-offset:1px}.ds-cmp em{position:absolute;top:8px;height:20px;line-height:20px;padding:0 6px;border-radius:4px;background:rgb(0 0 0/.6);color:#fff;font:normal 700 12px 'Segoe UI',sans-serif}.ds-cmp .l{left:8px}.ds-cmp .r{right:8px}"
+  },
+  {
+   "name": "Weight",
+   "kind": "custom",
+   "refersTo": null,
+   "description": "Une ligne de 24 px par image : nom, barre d'origine (trait), barre obtenue (accent), hachures pour l'image en cours, gain à droite ; légende dessous.",
+   "html": "<div class=\"ds-wt\"><div class=\"row\"><span class=\"n\">landscape.webp</span><span class=\"t\"><b class=\"o\" style=\"width:100%\"></b><b class=\"d\" style=\"width:11%\"></b></span><span class=\"g\">−89%</span></div><div class=\"row\"><span class=\"n\">city-night.jpg</span><span class=\"t\"><b class=\"o\" style=\"width:86%\"></b><b class=\"w\" style=\"width:52%\"></b></span><span class=\"v\">1,097 KB</span></div><div class=\"row\"><span class=\"n\">broken.png</span><span class=\"t\"><b class=\"o\" style=\"width:40%\"></b></span><span class=\"e\">error</span></div><p class=\"lg\"><span style=\"color:#8b97ab\">■</span> before &nbsp;<span style=\"color:#3fb6ff\">■</span> after &nbsp;&nbsp;saved so far: <b>1,132 KB</b></p></div>",
+   "css": ".ds-wt{width:420px;font:400 12px 'Segoe UI',sans-serif;color:#e6edf7}.ds-wt .row{display:flex;align-items:center;height:24px}.ds-wt .n{width:160px;flex:none;white-space:nowrap;overflow:hidden}.ds-wt .t{position:relative;flex:1;height:14px;margin-left:8px}.ds-wt .t b{position:absolute;left:0;top:0;bottom:0;border-radius:3px}.ds-wt .o{background:#253041;border:1px solid #8b97ab;box-sizing:border-box}.ds-wt .d{background:#3fb6ff}.ds-wt .w{background:repeating-linear-gradient(45deg,#3fb6ff 0 1px,transparent 1px 6px)}.ds-wt .g,.ds-wt .e,.ds-wt .v{width:70px;flex:none;text-align:right}.ds-wt .g{color:#4fd1a5;font-weight:700}.ds-wt .e{color:#ffb547;font-weight:700}.ds-wt .v{color:#8b97ab}.ds-wt .lg{margin:8px 0 0;color:#8b97ab}.ds-wt .lg b{color:#e6edf7}"
   }
  ],
  "narrative": {
   "northStar": "L'établi du lot",
-  "overview": "Poste de travail de la famille Video Clip : entrée en haut, image au centre, réglages à droite, file en cartes en bas. Plat, traits fins, accent sur l'action, vert sur le gain.",
+  "overview": "Poste de travail de la famille Video Clip : entrée en haut, image au centre (onglets Preview, Compare, Weight), réglages à droite, file en cartes en bas. Plat, traits fins, accent sur l'action, la sélection et la mesure du lot, vert sur le gain. Interface en anglais, nombres à l'anglaise.",
   "keyCharacteristics": [
-   "Une fenêtre, quatre zones fixes",
+   "Une fenêtre, quatre zones fixes ; trois onglets au centre",
    "Plat, aucune ombre",
-   "Accent = action et sélection ; vert = gain ; alerte = attention",
+   "Accent = action, sélection, mesure du lot ; vert = gain ; alerte = attention",
    "Une seule police système",
    "Icônes Tabler"
   ],
   "rules": [
    {
     "name": "La règle de l'accent qui agit",
-    "body": "L'accent ne se pose que sur une action ou une sélection.",
+    "body": "L'accent ne se pose que sur une action, une sélection ou une mesure du lot (progression, poids obtenu).",
     "section": "colors"
    },
    {
@@ -206,8 +230,8 @@
   ],
   "dos": [
    "Do vérifier tout texte coloré à 4,5:1 sur le panneau et le creux, dans les deux thèmes.",
-   "Do garder des libellés de 1 à 3 mots, l'explication en infobulle.",
-   "Do garder Vider loin d'Optimiser."
+   "Do garder des libellés anglais de 1 à 3 mots, l'explication en infobulle.",
+   "Do garder Clear loin d'Optimize."
   ],
   "donts": [
    "Don't ajouter d'ombre, de dégradé ou de flou.",

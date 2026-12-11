@@ -386,6 +386,7 @@ class Curtain(QWidget):
 
     def show_pair(self, before, after, labels: tuple[str, str], text: str = "") -> None:
         self.before, self.after, self.labels, self.text = before, after, labels, text
+        self.setFocusPolicy(Qt.StrongFocus if after else Qt.NoFocus)  # rien à faire glisser : pas d'arrêt au clavier
         self.update()
 
     def _rect(self) -> QRectF | None:
@@ -460,24 +461,27 @@ class Bars(QWidget):
         self.setFixedHeight(max(1, len(items)) * self.ROW)
         self.update()
 
-    def paintEvent(self, _) -> None:
+    def paintEvent(self, e) -> None:
         if not self.items:
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        first, last = e.rect().top() // self.ROW, min(len(self.items), e.rect().bottom() // self.ROW + 1)
         f = QFont(self.font())
         f.setPixelSize(12)
         fm = QFontMetrics(f)
         top = max(max(it.kb, it.result.get("size_kb", 0)) for it in self.items) or 1
         name_w, val_w = 160, 70
         bar_w = max(40, self.width() - name_w - val_w - 16)
-        for i, it in enumerate(self.items):
+        for i in range(first, last):  # seulement les lignes à redessiner (un lot de 500 images défile)
+            it = self.items[i]
             y = i * self.ROW
             mid = y + self.ROW / 2
             p.setFont(f)
             p.setPen(QColor(T["tx"]))
             p.drawText(QRectF(0, y, name_w, self.ROW), Qt.AlignVCenter,
-                       fm.elidedText(it.path.name, Qt.ElideMiddle, name_w - 4))
+                       fm.elidedText(Path(it.result["output"]).name if it.result.get("output") else it.path.name,
+                                     Qt.ElideMiddle, name_w - 4))  # même nom que la carte
             x0 = name_w + 8
             p.setPen(QPen(QColor(T["mu"]), 1))
             p.setBrush(QColor(T["ln"]))
@@ -759,6 +763,8 @@ class App(QWidget):
         self.bars.setObjectName("bars")
         self.bars_area = QScrollArea(widgetResizable=True)
         self.bars_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.bars_area.setFocusPolicy(Qt.NoFocus)  # défile à la molette ; le détail est dans la description accessible
+        self.bars.setAccessibleName("Weight of each image, before and after")
         self.bars_area.setWidget(self.bars)
         self.legend = self._muted("")
         lay.addStretch(1)  # barres et légende centrées en hauteur (n°12) ; un long lot défile
@@ -1104,6 +1110,7 @@ class App(QWidget):
     def select(self, item: Item) -> None:
         self.current, self.summary = item, False
         self.pinned = self.busy()
+        self.scroll.ensureWidgetVisible(item.card)
         if self.tab == "weight":  # un clic sur une carte montre l'image
             self.tab = "preview"
         for it in self.items:
@@ -1174,12 +1181,16 @@ class App(QWidget):
             self.cap_kb.setText(f"{kb0(it.kb)} → {kb0(r['size_kb'])}")
             self.cap_gain.setText(gain(it.kb, r["size_kb"]))
             self.cap_gain.setStyleSheet(f"color: {T['ok'] if r['size_kb'] <= it.kb else T['g']}; font-weight: 700")
+            out = self.pics.get((it.key, "out"))
+            if self.tab == "compare" and isinstance(out, str):  # image obtenue effacée ou illisible
+                self.cap_gain.setText(f"optimized image unreadable: {out}")
+                self.cap_gain.setStyleSheet(f"color: {T['g']}")
         else:
             self.cap_px.setText(f"{it.w}×{it.h}" if it.w else "")
             self.cap_kb.setText(kb0(it.kb))
             self.cap_gain.setText(f"error: {it.error}" if it.state == "error" else STATES[it.state][2])
             self.cap_gain.setStyleSheet(f"color: {T['g'] if it.state == 'error' else T['mu']}")
-            if self.tab == "compare" and it.state != "error":
+            if self.tab == "compare" and it.state != "error" and not self.busy():
                 self.cap_gain.setText("optimize it to compare before and after")
 
     def _preview_done(self, k: tuple, img) -> None:
@@ -1193,8 +1204,12 @@ class App(QWidget):
         self.bars_area.setMaximumHeight(self.bars.height() + 2)
         done = [it for it in items if it.state == "done"]
         b, a = sum(it.kb for it in done), sum(it.result["size_kb"] for it in done)
-        saved = (f"saved so far: <b style='color:{T['tx']}'>{kb0(b - a)}</b>" if self.busy() else
-                 f"saved: <b style='color:{T['tx']}'>{kb0(b - a)}</b>") if done else "nothing optimized yet"
+        num = f"<b style='color:{T['tx']}'>{kb0(abs(b - a))}</b>"
+        saved = ((f"saved so far: {num}" if self.busy() else f"saved: {num}") if a <= b else
+                 f"{num} more" + (" so far" if self.busy() else "")) if done else "nothing optimized yet"
+        self.bars.setAccessibleDescription("; ".join(
+            f"{it.path.name}: {kb0(it.kb)} → {kb0(it.result['size_kb'])}" if it.state == "done" else
+            f"{it.path.name}: {kb0(it.kb)}, {STATES[it.state][2] or it.state}" for it in items[:200]))
         self.legend.setText(f"<span style='color:{T['mu']}'>■</span> before &nbsp; "
                             f"<span style='color:{T['ac']}'>■</span> after &nbsp;&nbsp; {saved}")
 
@@ -1273,6 +1288,8 @@ class App(QWidget):
         self.batch = b
         self.say("Optimizing…")
         self._sync()
+        self.previews.clear()
+        self.previews.waitForDone()  # un aperçu garde son fichier ouvert : os.replace échouerait (WinError 5)
         self.pool.start(b)
 
     def _step(self, i: int, kind: str, value) -> None:
