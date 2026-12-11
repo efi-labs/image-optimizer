@@ -277,7 +277,7 @@ class Item:
         return {"rotate": rot, "crop": self.crop} if rot or self.crop else None
 
     def edit_text(self) -> str:
-        parts = [f"rotated {self.rotation():g}°"] if self.rotation() % 360 else []
+        parts = [f"rotated {self.rotation():g}°".replace("-", "−")] if self.rotation() % 360 else []
         return " · ".join(parts + (["cropped"] if self.crop else []))
 
 

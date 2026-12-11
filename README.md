@@ -59,7 +59,12 @@ mode de Windows.
    « working », puis donne son poids avant → après et son gain.
 7. **Le centre a trois onglets** :
    - **Preview** : l'image en cours, ou celle dont on a cliqué la carte, avec sa taille en pixels et son
-     poids avant → après ;
+     poids avant → après. Avant de lancer le lot, on peut y **retoucher l'image choisie** : tourner d'un quart
+     de tour (boutons à gauche et à droite), tourner librement de −45° à 45° (**Angle**, curseur ou degrés),
+     et **recadrer** en tirant un cadre sur l'image (**Maj** garde le rapport, **Alt** tire depuis le centre,
+     le cadre reste dans l'image). **Full image** retire le cadre, **Reset** retire tout. Chaque image garde sa
+     retouche jusqu'à l'export ; l'original HD reçoit la même. Après une rotation libre, les coins vides sont
+     transparents (WebP, PNG, GIF) ou blancs (JPEG), sauf si le cadre les laisse dehors ;
    - **Compare** : la même image avant et après, coupée par un rideau à faire glisser (souris, ou flèches
      gauche / droite) ; le poids de chaque côté est écrit sur l'image ;
    - **Weight** : tout le lot en barres, poids d'origine et poids obtenu, hachuré pour l'image en cours, et
@@ -69,6 +74,8 @@ mode de Windows.
    file. Un clic sur un onglet ou une carte quitte le bilan.
 
 ![Onglets Compare et Weight](docs/tabs.png)
+
+![Rotation libre et cadre dans Preview](docs/edit.png)
 
 Une image illisible n'arrête pas le lot : sa carte passe en erreur (le message est dans l'infobulle), et les
 autres sont traitées. Un dossier qui ferait écraser une image du lot (sortie = dossier d'une source `.webp`,
@@ -90,6 +97,8 @@ pendant un lot demande confirmation ; l'image en cours se termine avant la ferme
 
 ### Règles appliquées
 
+- Les **photos de téléphone** sont redressées d'après leur orientation EXIF avant tout traitement (aussi en
+  ligne de commande).
 - Une image n'est **jamais agrandie** : si elle est déjà plus petite que la taille choisie, elle garde sa taille.
 - La **transparence** est gardée (PNG ou WebP transparent → WebP transparent).
 - Les **GIF animés** passent en WebP animé, ou restent en GIF réduit avec **Keep**. La cadence

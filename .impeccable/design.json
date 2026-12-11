@@ -1,6 +1,6 @@
 {
  "schemaVersion": 2,
- "generatedAt": "2026-12-11T12:00:00",
+ "generatedAt": "2026-12-11T14:00:00",
  "title": "Design System: Image Optimizer",
  "extensions": {
   "colorMeta": {
@@ -185,10 +185,26 @@
    "css": ".ds-tabs{display:flex;gap:4px;width:420px}.ds-tabs button{flex:1;background:transparent;color:#8b97ab;font:400 13px 'Segoe UI',sans-serif;border:1px solid #253041;border-radius:4px;padding:4px 6px}.ds-tabs button:hover,.ds-tabs button:focus-visible{border-color:#3fb6ff;outline:none}.ds-tabs .on{background:#3fb6ff;color:#0b0e14;font-weight:700;border-color:#3fb6ff}.ds-tabs .on:focus-visible{border:2px solid #e6edf7}"
   },
   {
+   "name": "Barre de retouche",
+   "kind": "custom",
+   "refersTo": "input-angle",
+   "description": "Entre les onglets et la vue, dans Preview : quarts de tour (icône seule), Angle, curseur −45…45 de 140 px, champ des degrés de 56 px sans flèches, aide élidée, Full image et Reset à droite ; tout grisé pendant le lot.",
+   "html": "<div class=\"ds-ed\"><button class=\"ic\" aria-label=\"Rotate 90 degrees left\">&#x21BA;</button><button class=\"ic\" aria-label=\"Rotate 90 degrees right\">&#x21BB;</button><span class=\"mu\">Angle</span><input type=\"range\" min=\"-45\" max=\"45\" value=\"-6\"><input class=\"sp\" value=\"-6°\"><span class=\"mu hint\" title=\"Drag on the image to crop. Shift keeps the ratio, Alt resizes from the center.\">Drag to crop · Shift: ratio · Alt: from center</span><button>Full image</button><button>Reset</button></div>",
+   "css": ".ds-ed{display:flex;align-items:center;gap:6px;width:780px;font:400 13px 'Segoe UI',sans-serif;color:#e6edf7}.ds-ed button{background:transparent;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:6px 12px}.ds-ed button:hover,.ds-ed button:focus-visible{border-color:#3fb6ff;outline:none}.ds-ed .mu{color:#8b97ab;font-size:12px}.ds-ed .hint{flex:1;min-width:0;margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-ed input[type=range]{width:140px;accent-color:#3fb6ff}.ds-ed .sp{width:56px;box-sizing:border-box;background:#0b0e14;color:#e6edf7;font:inherit;border:1px solid #253041;border-radius:6px;padding:4px 6px}.ds-ed .sp:focus{border-color:#3fb6ff;outline:none}"
+  },
+  {
+   "name": "Cadre de retouche",
+   "kind": "custom",
+   "refersTo": null,
+   "description": "Preview : image tournée en direct, cadre accent 2 px, extérieur assombri (noir à 55 %), poignées carrées de 8 px aux coins (fond panneau, trait accent 1,5 px) quand la retouche est possible.",
+   "html": "<div class=\"ds-crop\"><i class=\"sel\"><b class=\"a\"></b><b class=\"b\"></b><b class=\"c\"></b><b class=\"d\"></b></i></div>",
+   "css": ".ds-crop{position:relative;width:360px;height:200px;background:#253041;overflow:hidden;cursor:crosshair}.ds-crop .sel{position:absolute;left:60px;top:40px;width:220px;height:110px;border:2px solid #3fb6ff;box-sizing:border-box;outline:400px solid rgb(0 0 0/.55)}.ds-crop b{position:absolute;width:8px;height:8px;box-sizing:border-box;background:#161b25;border:1.5px solid #3fb6ff}.ds-crop .a{left:-5px;top:-5px}.ds-crop .b{right:-5px;top:-5px}.ds-crop .c{left:-5px;bottom:-5px}.ds-crop .d{right:-5px;bottom:-5px}"
+  },
+  {
    "name": "Compare",
    "kind": "custom",
    "refersTo": null,
-   "description": "Rideau avant / après : original à gauche, image obtenue à droite, même cadre ; souris ou flèches (pas de 5 %).",
+   "description": "Rideau avant / après : original (retouché s'il y a une retouche) à gauche, image obtenue à droite, même cadre ; souris ou flèches (pas de 5 %).",
    "html": "<div class=\"ds-cmp\" tabindex=\"0\"><div class=\"a\"></div><div class=\"b\"></div><i class=\"ln\"></i><span class=\"kn\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#0b0e14\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M7 8l-4 4l4 4\"/><path d=\"M17 8l4 4l-4 4\"/><path d=\"M3 12l18 0\"/></svg></span><em class=\"l\">Before · 1,277 KB</em><em class=\"r\">After · 145 KB</em></div>",
    "css": ".ds-cmp{position:relative;width:360px;height:200px;background:#0b0e14;cursor:ew-resize;outline:none}.ds-cmp .a,.ds-cmp .b{position:absolute;top:0;bottom:0}.ds-cmp .a{left:0;width:50%;background:#253041}.ds-cmp .b{right:0;width:50%;background:#161b25}.ds-cmp .ln{position:absolute;left:179px;top:-6px;bottom:-6px;width:2px;background:#ffb547}.ds-cmp .kn{position:absolute;left:167px;top:87px;width:26px;height:26px;border-radius:50%;background:#ffb547;display:flex;align-items:center;justify-content:center}.ds-cmp:focus-visible .kn{outline:2px solid #e6edf7;outline-offset:1px}.ds-cmp em{position:absolute;top:8px;height:20px;line-height:20px;padding:0 6px;border-radius:4px;background:rgb(0 0 0/.6);color:#fff;font:normal 700 12px 'Segoe UI',sans-serif}.ds-cmp .l{left:8px}.ds-cmp .r{right:8px}"
   },
@@ -203,7 +219,7 @@
  ],
  "narrative": {
   "northStar": "L'établi du lot",
-  "overview": "Poste de travail de la famille Video Clip : entrée en haut, image au centre (onglets Preview, Compare, Weight), réglages à droite, file en cartes en bas. Plat, traits fins, accent sur l'action, la sélection et la mesure du lot, vert sur le gain. Interface en anglais, nombres à l'anglaise.",
+  "overview": "Poste de travail de la famille Video Clip : entrée en haut, image au centre (onglets Preview, Compare, Weight ; Preview sert aussi à tourner et recadrer), réglages à droite, file en cartes en bas. Plat, traits fins, accent sur l'action, la sélection et la mesure du lot, vert sur le gain. Interface en anglais, nombres à l'anglaise.",
   "keyCharacteristics": [
    "Une fenêtre, quatre zones fixes ; trois onglets au centre",
    "Plat, aucune ombre",

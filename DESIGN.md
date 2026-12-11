@@ -110,6 +110,12 @@ components:
     textColor: "{colors.ardoise-texte}"
     rounded: "{rounded.md}"
     padding: "6px 8px"
+  input-angle:
+    backgroundColor: "{colors.ardoise-creux}"
+    textColor: "{colors.ardoise-texte}"
+    rounded: "{rounded.md}"
+    padding: "4px 6px"
+    width: "56px"
   carte:
     backgroundColor: "transparent"
     textColor: "{colors.ardoise-texte}"
@@ -142,7 +148,7 @@ un gain.
 
 Le centre change selon le moment : une zone de dépôt en pointillés quand la file est vide (propositions n°6 et 13) ;
 dès qu'il y a une image, trois onglets au-dessus du centre : **Preview** (l'image choisie ou en cours avec sa ligne
-de chiffres, n°11), **Compare** (avant / après sous un rideau, n°7) et **Weight** (une barre par image du lot,
+de chiffres, n°11 ; on l'y tourne et la recadre), **Compare** (avant / après sous un rideau, n°7) et **Weight** (une barre par image du lot,
 n°12) ; le bilan en grand à la fin du lot (n°10), sans onglet coché. L'app existe en deux thèmes de même structure,
 **Ardoise** (sombre) et **Clair** ; au premier lancement elle suit Windows, la bascule soleil/lune garde ensuite le
 choix. Les jetons du code (`THEMES` et `qss()` dans `src/image_optimizer_gui.py`) reprennent ceux de la maquette
@@ -167,7 +173,8 @@ Deux palettes jumelles : chaque rôle existe en Ardoise et en Clair, le code ne 
 - **Bleu ciel Ardoise / Bleu Windows Clair** (`*-accent`) : les boutons Optimize et Open folder, la taille, le
   format et l'onglet choisis, la carte au centre, l'interrupteur allumé, le cadre en pointillés de la zone de dépôt
   (avec un voile d'accent à 6 %), les barres de progression, la barre du poids obtenu et les hachures de l'image en
-  cours dans Weight, le contour au focus des champs.
+  cours dans Weight, le contour au focus des champs, le curseur d'angle (piste parcourue et poignée), le cadre de
+  retouche et le trait de ses poignées.
 - **Accent en texte** (`*-accent-texte`) : l'état « en cours » d'une carte. Égal à l'accent en Ardoise, plus foncé
   en Clair (#285fcb) pour être lisible sur le blanc et le creux.
 
@@ -179,14 +186,18 @@ Deux palettes jumelles : chaque rôle existe en Ardoise et en Clair, le code ne 
   garde-fou, et le trait et la pastille du rideau de Compare.
 
 ### Neutral
-- **Creux** (`*-creux`) : le fond du centre, des champs, de la ligne de garde-fou et de la carte choisie.
+- **Creux** (`*-creux`) : le fond du centre, des champs (dont celui de l'angle), de la ligne de garde-fou et de la
+  carte choisie.
 - **Fond** (`*-fond`) : le fond de la fenêtre.
-- **Panneau** (`*-panneau`) : la barre d'entrée, les réglages, la file, le pied, les infobulles.
+- **Panneau** (`*-panneau`) : la barre d'entrée, les réglages, la file, le pied, les infobulles, le fond des
+  poignées du cadre de retouche.
 - **Trait** (`*-trait`) : les bordures de 1 px, le fond des vignettes (avant l'image), la piste de l'interrupteur
-  éteint, le bouton désactivé, les barres de défilement (file, Weight), la barre du poids d'origine dans Weight.
+  éteint, la piste du curseur d'angle, le bouton désactivé, les barres de défilement (file, Weight), la barre du
+  poids d'origine dans Weight.
 - **Texte doux** (`*-texte-doux`) : les étiquettes de section (« Max width », « Output »), les poids et états des
   cartes, les messages du pied, les options et onglets non choisis, le texte d'aide des champs, le rond de
-  l'interrupteur éteint, le contour des barres d'origine et la légende de Weight. Au moins 4,8:1 sur le panneau et
+  l'interrupteur éteint, le contour des barres d'origine et la légende de Weight, « Angle » et l'aide de la
+  retouche, le curseur d'angle grisé. Au moins 4,8:1 sur le panneau et
   le creux.
 - **Texte** (`*-texte`) : le texte et les icônes, les noms de Weight et le poids gagné de sa légende.
 
@@ -208,7 +219,8 @@ ne grandit qu'au bilan, où le chiffre est le message.
 - **Body** (400, 13px) : boutons, champs, onglets, noms des cartes, nom de l'image dans la ligne de chiffres (en
   600).
 - **Label** (400, 12px, texte doux) : étiquettes de section, pastilles de taille, poids et états des cartes,
-  chiffres de l'aperçu, noms, poids et légende de Weight, messages, détail du bilan. Le titre de la file
+  chiffres de l'aperçu, noms, poids et légende de Weight, « Angle » et l'aide de la barre de retouche, messages,
+  détail du bilan. Le titre de la file
   (« Queue · 3 images ») est en 600, couleur du texte.
 - **Label en gras** (700, 12px) : la taille choisie, l'état d'une carte, le gain d'une barre de Weight, les
   étiquettes « Before · 1,277 KB » / « After · 145 KB » de Compare.
@@ -227,7 +239,8 @@ La fenêtre fait 1040 × 700 au départ (860 × 560 au moins). Bandes pleine lar
    ajouter), Files, Folder, bascule du thème (36 px). Glisser-déposer sur toute la fenêtre.
 2. **Centre** : la zone de travail s'étire (marges 14) ; de haut en bas, 10 px entre chaque : les trois onglets
    (Preview, Compare, Weight, parts égales sur toute la largeur, 4 px d'écart, visibles dès qu'il y a une image),
-   la vue, puis la ligne de chiffres (cachée dans Weight et au bilan). Le panneau des réglages fait 228 px à
+   la barre de retouche (dans Preview seulement, quand il y a des images et hors bilan), la vue, puis la ligne de
+   chiffres (cachée dans Weight et au bilan). Le panneau des réglages fait 228 px à
    droite. Dans le panneau, de haut en bas : Max width (6 tailles en grille de 2, puis Custom… sur toute la largeur
    et son champ), Format, Output (bouton dossier, « next to (_optimized) » par défaut, et croix pour y revenir),
    Original HD (interrupteur, puis « Kept 7 days » et Open), « Never enlarged · transparency kept · GIF 15 fps » en
@@ -253,7 +266,8 @@ Coins doux et petits, imbriqués : 6 px pour les boutons, les champs, les cartes
 pastilles de taille, les segments et onglets, les vignettes, les boutons sans trait et les étiquettes posées sur
 l'image ; 3 px pour les barres de Weight (14 px de haut) ; 2 px pour les barres de progression ; 12 px pour la zone
 de dépôt, seule grande forme, en pointillés de 2 px. L'interrupteur est une pilule de 30 × 16, la poignée du
-rideau un rond de 26 px. La ligne de garde-fou est un bloc creux avec un filet de 3 px à gauche.
+rideau un rond de 26 px. Le curseur d'angle a une piste de 4 px (coins de 2 px) et une poignée ronde de 14 px ;
+les poignées du cadre de retouche sont des carrés de 8 px, sans arrondi. La ligne de garde-fou est un bloc creux avec un filet de 3 px à gauche.
 
 ## Components
 
@@ -262,7 +276,7 @@ rideau un rond de 26 px. La ligne de garde-fou est un bloc creux avec un filet d
 - **Primaire (Optimize, « Optimize N images », Open folder) :** fond accent, texte sur-accent en gras, pleine
   largeur du panneau, icône teinte en sur-accent. Au focus, contour en couleur du texte. Désactivé : fond trait,
   texte doux. Pendant le lot : « Optimizing · 4 / 7 » grisé, barre de progression dessous.
-- **Ordinaire (Files, Folder, Output, Redo) :** transparent, trait, icône Tabler et texte. Au survol et au
+- **Ordinaire (Files, Folder, Output, Redo, et ceux de la barre de retouche) :** transparent, trait, icône Tabler et texte. Au survol et au
   focus, le trait passe à l'accent.
 - **Sans trait (Clear, Open, croix de la sortie) :** texte doux en 12px, fond creux au survol ; nom lisible pour
   les lecteurs d'écran quand il n'y a que l'icône.
@@ -289,6 +303,21 @@ rideau un rond de 26 px. La ligne de garde-fou est un bloc creux avec un filet d
   rond texte doux éteint ; anneau accent au focus.
 - **Ligne de garde-fou :** fond creux, filet d'alerte à gauche, texte normal en 12px ; elle dit pourquoi Optimiser
   est grisé (largeur invalide, image du lot écrasée, sortie dans le dossier des originaux).
+- **Curseur (QSlider, angle) :** piste trait de 4 px, partie parcourue et poignée ronde de 14 px en accent ; grisé,
+  poignée et partie parcourue en texte doux ; au focus, un trait accent de 1 px (coins de 4 px) autour.
+- **Champ numérique (QSpinBox, angle) :** le style des champs en plus serré (marges 4 × 6), sans flèches (clavier
+  et molette) ; trait accent au focus, texte doux grisé.
+
+### Barre de retouche
+Une ligne entre les onglets et la vue, dans Preview seulement, pour l'image au centre, 6 px entre les éléments.
+À gauche : deux boutons ordinaires à icône seule, Tabler `rotate` et `rotate-clockwise` (quart de tour, nom
+accessible et infobulle « Rotate 90° left / right ») ; « Angle » en texte doux ; le curseur de −45 à 45, 140 px ;
+le champ des degrés (« -6° »), 56 px. Puis 8 px et l'aide en texte doux qui prend la place restante, « Drag to
+crop · Shift: ratio · Alt: from center », qui finit par « … » faute de place, la phrase entière en infobulle. À
+droite : « Full image » (`arrows-maximize`, actif s'il y a un cadre) et « Reset » (`arrow-back-up`, actif s'il y a
+une retouche). Pendant le lot, tout est grisé et l'aide dit « Editing is off while a batch runs ». Un quart de
+tour ou un angle changé enlève le cadre. La retouche reste sur l'image jusqu'à l'export ; si l'image est déjà
+faite, le pied dit qu'elle comptera au prochain Redo.
 
 ### Navigation
 - **Onglets du centre (Preview / Compare / Weight) :** les segments du Format, trois parts égales sur toute la
@@ -300,10 +329,15 @@ rideau un rond de 26 px. La ligne de garde-fou est un bloc creux avec un filet d
 - **Zone de dépôt :** rectangle en pointillés d'accent de 2 px, coins de 12 px, voile d'accent à 6 %, icône
   photo-down de 40 px, « Drop images or a folder » et « JPG, PNG, WebP, GIF, BMP, TIFF · or paste paths in the
   bar » en texte doux.
-- **Preview :** l'image ajustée et centrée (jamais agrandie au-delà de 2x), puis une ligne sur la même ligne de
-  base : nom (600), taille en pixels avant → après, poids avant → après, gain en vert gras. « Loading… » le temps
-  de la lecture, faite en fond.
-- **Compare :** l'original à gauche du rideau, l'image obtenue à droite, dans le même cadre ajusté (l'image
+- **Preview (l'éditeur) :** l'image tournée en direct et ajustée par sa boîte englobante, centrée (jamais agrandie
+  au-delà de 2x), puis une ligne sur la même ligne de base : nom (600), taille en pixels avant → après (avec la
+  retouche avant le lot : « 3440×1440 · rotated −6° · cropped »), poids avant → après, gain en vert gras.
+  « Loading… » le temps de la lecture, faite en fond. On tire un cadre sur l'image (Maj garde le rapport, Alt
+  part du centre) : trait accent de 2 px, l'extérieur assombri par un noir à 55 % (alpha 140), et quand la
+  retouche est possible, quatre poignées carrées de 8 px aux coins, fond panneau, trait accent de 1,5 px. Le
+  curseur de la souris dit ce qu'on attrape (croix, déplacement, bord, coin). Un cadre de moins de 8 px de
+  l'image est ignoré ; un cadre sur toute l'image n'en est pas un.
+- **Compare :** l'original (retouché s'il y a une retouche, en face de l'image obtenue) à gauche du rideau, l'image obtenue à droite, dans le même cadre ajusté (l'image
   obtenue est mise à l'échelle de l'original). Le rideau se tire à la souris (clic ou glisser sur toute la vue,
   curseur de redimensionnement) ou aux flèches gauche / droite, par pas de 5 %. Trait de 2 px qui dépasse l'image
   de 6 px en haut et en bas, pastille ronde de 26 px au milieu, tous deux en couleur d'alerte, icône Tabler
@@ -346,4 +380,5 @@ dans les libellés.
 - **Don't** styler une couleur ailleurs que dans `qss()` et `THEMES` (écarts : l'alignement à gauche du bouton de
   sortie ; la couleur d'état des cartes, de la ligne de chiffres et du bilan, posée par le code selon l'état ; les
   couleurs de la légende de Weight, écrites en HTML dans son texte ; les étiquettes de Compare, blanc #ffffff sur
-  noir à 60 % dans `tag()`, seules couleurs hors `THEMES`, pour rester lisibles sur n'importe quelle image).
+  noir à 60 % dans `tag()`, et le voile noir à 55 % hors du cadre de retouche, seules couleurs hors `THEMES`, pour
+  rester lisibles sur n'importe quelle image).
