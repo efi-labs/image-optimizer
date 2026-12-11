@@ -7,7 +7,7 @@
 Ligne de commande (uv installe Pillow tout seul) :
   uv run image_optimizer.py analyze IMG [IMG ...]
   uv run image_optimizer.py process IMG [IMG ...] (--preset hd | --width 1000) --out DIR
-        [--format webp|keep] [--name NOM] [--originals DIR] [--manifest FICHIER]
+        [--format webp|keep] [--name NOM] [--originals DIR [--keep-days N]] [--manifest FICHIER]
         [--object ID] [--note TEXTE]
 
 - `analyze` : format, dimensions, poids, transparence, animation, `needs_work`
@@ -584,6 +584,7 @@ def main() -> int:
     pr.add_argument("--manifest")
     pr.add_argument("--object")
     pr.add_argument("--note")
+    pr.add_argument("--keep-days", type=int, help="efface les .webp d'--originals plus vieux que N jours (PC de travail)")
     args = p.parse_args()
 
     if args.cmd == "analyze":
@@ -597,6 +598,10 @@ def main() -> int:
     if refused:
         print(refused, file=sys.stderr)
         return 1
+    if originals and args.keep_days and args.keep_days > 0:
+        gone = purge_old(originals, args.keep_days)
+        if gone:
+            print(f"{len(gone)} original(s) older than {args.keep_days} days deleted from {originals}", file=sys.stderr)
     out = []
     for p in plan_names(files, Path(args.out), originals, args.format, args.name):
         if "error" not in p:
