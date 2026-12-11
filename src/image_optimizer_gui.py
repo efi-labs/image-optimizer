@@ -76,6 +76,11 @@ def gain(before: float, after: float) -> str:
     return f"−{g} %" if g >= 0 else f"+{-g} %"
 
 
+def nice_error(msg: str) -> str:
+    """Message de Pillow lisible : « cannot identify image file '<chemin>' » -> « image illisible ou abîmée »."""
+    return "image illisible ou abîmée" if msg.startswith("cannot identify image file") else msg
+
+
 def key(path: Path) -> str:
     return os.path.normcase(str(path.resolve()))
 
@@ -152,6 +157,7 @@ class _Sig(QObject):
     step = Signal(int, str, object)  # rang de l'image, « now » / « done » / « error », résultat ou message
     end = Signal()
     thumb = Signal(object, object)  # Item, (QImage, largeur, hauteur) ou message d'erreur
+    preview = Signal(object, object)  # Item, QImage ou message d'erreur
 
 
 class Batch(QRunnable):
@@ -202,6 +208,23 @@ class Thumb(QRunnable):
                 self.sig.thumb.emit(self.item, (to_qimage(img), w, h))
         except Exception as e:
             self.sig.thumb.emit(self.item, str(e) or type(e).__name__)
+
+
+class Preview(QRunnable):
+    """L'image au centre, réduite à 1600 px par Pillow en fond (une capture de 3440 px ne gèle pas la fenêtre)."""
+
+    def __init__(self, item: Item, sig: _Sig) -> None:
+        super().__init__()
+        self.item, self.sig = item, sig
+
+    def run(self) -> None:
+        try:
+            with Image.open(self.item.path) as img:
+                img.draft("RGB", (1600, 1600))
+                img.thumbnail((1600, 1600))
+                self.sig.preview.emit(self.item, to_qimage(img))
+        except Exception as e:
+            self.sig.preview.emit(self.item, nice_error(str(e) or type(e).__name__))
 
 
 class Item:
@@ -284,6 +307,31 @@ class DropZone(QWidget):
         p.setPen(QColor(T["mu"]))
         p.drawText(QRectF(r.left(), cy + 16, r.width(), 20), Qt.AlignCenter,
                    "JPG, PNG, WebP, GIF, BMP, TIFF · ou colle des chemins dans la barre")
+
+
+class Picture(QWidget):
+    """Une image ajustée à la place disponible, centrée, sans être agrandie au-delà de 2x."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.img: QImage | None = None
+        self.text = ""
+        self.setMinimumSize(200, 160)
+
+    def show_image(self, img: QImage | None, text: str = "") -> None:
+        self.img, self.text = img, text
+        self.update()
+
+    def paintEvent(self, _) -> None:
+        p = QPainter(self)
+        if not self.img or self.img.isNull():
+            p.setPen(QColor(T["mu"]))
+            p.drawText(self.rect(), Qt.AlignCenter | Qt.TextWordWrap, self.text)
+            return
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        s = min(self.width() / self.img.width(), self.height() / self.img.height(), 2.0)
+        w, h = self.img.width() * s, self.img.height() * s
+        p.drawImage(QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h), self.img)
 
 
 STATES = {"wait": ("clock", "mu", "en attente"), "now": ("loader-2", "ac", "en cours"),
@@ -380,12 +428,19 @@ class App(QWidget):
         self.current: Item | None = None  # l'image au centre
         self.batch: Batch | None = None
         self.batch_items: list[Item] = []
+        self.batch_conf: dict = {}  # réglages du dernier lot, pour son bilan
+        self.pinned = False  # une carte cliquée pendant le lot : l'aperçu ne suit plus l'image en cours
+        self.summary = False  # bilan du lot au centre (n°10)
+        self.preview: tuple | None = None  # (Item, QImage ou message) affiché au centre
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)  # le lot
         self.thumbs = QThreadPool(self)
         self.thumbs.setMaxThreadCount(2)
         self.sig = _Sig()
         self.sig.thumb.connect(self._thumb_done)
+        self.sig.preview.connect(self._preview_done)
+        self.previews = QThreadPool(self)
+        self.previews.setMaxThreadCount(1)
         self.themed: list = []  # (bouton, icône) à reteindre quand le thème change
 
         root = QVBoxLayout(self)
@@ -414,6 +469,8 @@ class App(QWidget):
         self.stack = QStackedWidget()
         self.drop = DropZone()
         self.stack.addWidget(self.drop)
+        self.stack.addWidget(self._preview_page())
+        self.stack.addWidget(self._summary_page())
         center.layout().addWidget(self.stack)
         mid.addWidget(center, 1)
         mid.addWidget(self._inspector())
@@ -486,6 +543,49 @@ class App(QWidget):
         lab = QLabel(text)
         lab.setProperty("muted", True)
         return lab
+
+    def _preview_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        self.picture = Picture()
+        lay.addWidget(self.picture, 1)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addStretch(1)
+        self.cap_name = QLabel()
+        self.cap_name.setStyleSheet("font-weight: 600")
+        self.cap_px, self.cap_kb = self._muted(""), self._muted("")
+        self.cap_gain = QLabel()
+        for w in (self.cap_name, self.cap_px, self.cap_kb, self.cap_gain):
+            row.addWidget(w)
+        row.addStretch(1)
+        lay.addLayout(row)
+        return page
+
+    def _summary_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setSpacing(4)
+        lay.addStretch(1)
+        self.sum_icon = QLabel(alignment=Qt.AlignCenter)
+        self.sum_big = QLabel(alignment=Qt.AlignCenter)
+        self.sum_big.setStyleSheet("font-size: 30px; font-weight: 700")
+        self.sum_gain = QLabel(alignment=Qt.AlignCenter)
+        self.sum_detail = self._muted("")
+        self.sum_detail.setAlignment(Qt.AlignCenter)
+        self.sum_detail.setWordWrap(True)
+        self.sum_folder = self._muted("")
+        self.sum_folder.setAlignment(Qt.AlignCenter)
+        self.sum_errors = self._muted("")
+        self.sum_errors.setAlignment(Qt.AlignCenter)
+        self.sum_errors.setWordWrap(True)
+        for w in (self.sum_icon, self.sum_big, self.sum_gain, self.sum_detail, self.sum_folder, self.sum_errors):
+            lay.addWidget(w)
+        lay.insertSpacing(4, 6)
+        lay.addStretch(1)
+        return page
 
     def _inspector(self) -> QWidget:
         insp = self._panel("insp", QVBoxLayout(), (12, 12, 12, 12))
@@ -573,6 +673,12 @@ class App(QWidget):
         self.go = self._button("Optimiser", "wand", self.run)
         self.go.setObjectName("go")
         lay.addWidget(self.go)
+        self.open_btn = self._button("Ouvrir le dossier", "folder-open", self.open_out)
+        self.open_btn.setObjectName("go")
+        self.redo_btn = self._button("Refaire", "refresh", self.run)
+        self.redo_btn.setToolTip("Relancer toute la file avec les réglages du moment")
+        lay.addWidget(self.open_btn)
+        lay.addWidget(self.redo_btn)
         self.progress = QProgressBar(textVisible=False)
         lay.addWidget(self.progress)
         return insp
@@ -587,6 +693,7 @@ class App(QWidget):
         self.paths_icon.setIcon(icon("folders", T["mu"]))
         for it in self.items:
             it.card.refresh()
+        self._center()
         self.update()
 
     def toggle_theme(self) -> None:
@@ -684,11 +791,17 @@ class App(QWidget):
             self.qsum.setText(head + (" jusqu'ici" if busy else f" · {gain(b, a)}"))
         else:
             self.qsum.setText(f"{kb0(total)} au total" if n else "")
+        finished = bool(self.batch_items) and not busy
+        self.go.setVisible(not finished)
+        self.open_btn.setVisible(finished)
+        self.redo_btn.setVisible(finished)
+        self.redo_btn.setEnabled(finished and not problem)
+        self._center()
         self.apply_icons()
 
     def apply_icons(self) -> None:
         for b, name in self.themed:
-            col = T["on"] if b is self.go and b.isEnabled() else T["mu"] if (b.property("flat") or not b.isEnabled()) else T["tx"]
+            col = T["on"] if b.objectName() == "go" and b.isEnabled() else T["mu"] if (b.property("flat") or not b.isEnabled()) else T["tx"]
             b.setIcon(icon(name, col))
 
     # --- entrées -------------------------------------------------------------------------------------------
@@ -765,7 +878,7 @@ class App(QWidget):
             msg.append(f"dossier illisible : {', '.join(unread)}")
         self.say(" · ".join(msg))
         if added:
-            self.batch_items = []  # nouvelle file : l'ancien bilan ne vaut plus
+            self.batch_items, self.summary = [], False  # nouvelle file : l'ancien bilan ne vaut plus
         self._sync()
         return len(added)
 
@@ -787,16 +900,104 @@ class App(QWidget):
             self.say("Seuls les fichiers et dossiers du PC s'ajoutent : enregistre d'abord l'image.")
 
     def select(self, item: Item) -> None:
-        self.current = item
+        self.current, self.summary = item, False
+        self.pinned = self.busy()
         for it in self.items:
             it.card.refresh()
+        self._center()
+
+    # --- centre : aperçu (n°11) ou bilan (n°10) ------------------------------------------------------------
+    def _center(self) -> None:
+        if not self.items:
+            self.stack.setCurrentIndex(0)
+            return
+        if self.summary:
+            self.stack.setCurrentIndex(2)
+            self._fill_summary()
+            return
+        self.stack.setCurrentIndex(1)
+        if self.current not in self.items:  # sans clic : la première image, sa carte marquée
+            self.current = self.items[0]
+            for k in self.items:
+                k.card.refresh()
+        it = self.current
+        if not self.preview or self.preview[0] is not it:
+            self.preview = (it, None)
+            self.picture.show_image(None, "")
+            self.previews.clear()
+            self.previews.start(Preview(it, self.sig))
+        img = self.preview[1]
+        self.picture.show_image(img if isinstance(img, QImage) else None, img if isinstance(img, str) else "")
+        r = it.result
+        self.cap_name.setText(Path(r["output"]).name if r.get("output") else it.path.name)
+        if it.state == "done":
+            self.cap_px.setText(f"{r['before']['width']}×{r['before']['height']} → {r['width']}×{r['height']}")
+            self.cap_kb.setText(f"{kb0(it.kb)} → {kb0(r['size_kb'])}")
+            self.cap_gain.setText(gain(it.kb, r["size_kb"]))
+            self.cap_gain.setStyleSheet(f"color: {T['ok'] if r['size_kb'] <= it.kb else T['g']}; font-weight: 700")
+        else:
+            self.cap_px.setText(f"{it.w}×{it.h}" if it.w else "")
+            self.cap_kb.setText(kb0(it.kb))
+            self.cap_gain.setText(f"erreur : {it.error}" if it.state == "error" else STATES[it.state][2])
+            self.cap_gain.setStyleSheet(f"color: {T['g'] if it.state == 'error' else T['mu']}")
+
+    def _preview_done(self, item: Item, img) -> None:
+        if self.preview and self.preview[0] is item:
+            self.preview = (item, img)
+            self._center()
+
+    def _fill_summary(self) -> None:
+        ok = [it for it in self.batch_items if it.state == "done"]
+        errs = [it for it in self.batch_items if it.state == "error"]
+        conf = self.batch_conf
+        self.sum_icon.setPixmap(icon("circle-check" if ok else "alert-triangle", T["ok"] if ok else T["g"], 34).pixmap(34, 34))
+        if ok:
+            b, a = sum(it.kb for it in ok), sum(it.result["size_kb"] for it in ok)
+            self.sum_big.setText(f"{kb0(b)} → {kb0(a)}")
+            self.sum_gain.setText(f"{gain(b, a)} · {kb0(b - a)} gagnés" if a <= b else f"{gain(b, a)} · {kb0(a - b)} de plus")
+            self.sum_gain.setStyleSheet(f"color: {T['ok'] if a <= b else T['g']}; font-size: 16px; font-weight: 700")
+            fmt = "en WebP" if conf["mode"] == "webp" else "au format d'origine"
+            parts = [f"{len(ok)} image{'s' * (len(ok) > 1)} {fmt}"]
+            small = sum(it.result["width"] < it.result["before"]["width"] for it in ok)
+            if small:
+                parts[0] += f", {small} réduite{'s' * (small > 1)} à {conf['max_w']} px"
+            if errs:
+                parts.append(f"{len(errs)} erreur{'s' * (len(errs) > 1)}")
+            if conf["originals"]:
+                parts.append(f"{len(ok)} original{'aux' if len(ok) > 1 else ''} HD gardé{'s' * (len(ok) > 1)} {KEEP_DAYS} jours")
+            self.sum_detail.setText(" · ".join(parts))
+        else:
+            self.sum_big.setText("Aucune image traitée")
+            self.sum_gain.setText(f"{len(errs)} erreur{'s' * (len(errs) > 1)}")
+            self.sum_gain.setStyleSheet(f"color: {T['g']}; font-size: 16px; font-weight: 700")
+            self.sum_detail.setText("")
+        self.sum_errors.setText("\n".join(f"{it.path.name} : {it.error}" for it in errs[:6])
+                                + (f"\n… et {len(errs) - 6} autres" if len(errs) > 6 else ""))
+        self.sum_errors.setVisible(bool(errs))
+        folder, more = self.out_folder()
+        self.sum_folder.setText(f"Dossier : {folder}" + (f" + {more} dossier{'s' * (more > 1)}" if more else ""))
+
+    def out_folder(self) -> tuple[Path, int]:
+        """Dossier du bilan : la sortie choisie, sinon celui de la première image (+ le nombre d'autres)."""
+        if self.batch_conf.get("out"):
+            return self.batch_conf["out"], 0
+        ok = [it for it in self.batch_items if it.state == "done"] or self.batch_items
+        parents = list(dict.fromkeys(key(it.path.parent) for it in ok))
+        return ok[0].path.parent, len(parents) - 1
+
+    def open_out(self) -> None:
+        folder, _ = self.out_folder()
+        if folder.is_dir():
+            os.startfile(folder)
+        else:
+            self.say(f"Dossier introuvable : {folder}")
 
     def clear(self) -> None:
         if self.busy():
             return
         for it in self.items:
             it.card.deleteLater()
-        self.items, self.batch_items, self.current = [], [], None
+        self.items, self.batch_items, self.current, self.summary, self.preview = [], [], None, False, None
         self.say("File vidée.")
         self._sync()
 
@@ -806,6 +1007,9 @@ class App(QWidget):
         if self.busy() or not self.items or not max_w or self.check():
             return
         self.batch_items = list(self.items)
+        self.batch_conf = {"max_w": max_w, "mode": self.conf["format"], "out": self.out_dir(),
+                           "originals": self.originals()}
+        self.summary, self.pinned = False, False
         for it in self.batch_items:
             it.state, it.result, it.error = "wait", {}, ""
             it.card.refresh()
@@ -823,14 +1027,19 @@ class App(QWidget):
         if kind == "done":
             it.result = value
         elif kind == "error":
-            it.error = value
+            it.error = nice_error(value)
         it.card.refresh()
         if kind == "now":
             self.scroll.ensureWidgetVisible(it.card)
+            if not self.pinned:
+                self.current = it
+                for k in self.batch_items:
+                    k.card.refresh()
         self._sync()
 
     def _end(self) -> None:
         self.batch = None
+        self.summary = True
         ok = sum(it.state == "done" for it in self.batch_items)
         err = sum(it.state == "error" for it in self.batch_items)
         self.say(f"Terminé : {ok} image{'s' * (ok > 1)}" + (f", {err} erreur{'s' * (err > 1)}" if err else "") + ".")
@@ -846,8 +1055,9 @@ class App(QWidget):
             if self.batch:  # le lot a pu finir pendant la question
                 self.batch.stop = True
             self.pool.waitForDone()  # l'image en cours finit (ou son fichier temporaire est effacé)
-        self.thumbs.clear()
-        self.thumbs.waitForDone()
+        for pool in (self.thumbs, self.previews):
+            pool.clear()
+            pool.waitForDone()
         e.accept()
 
 
