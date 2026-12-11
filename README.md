@@ -144,6 +144,7 @@ Options de `process` :
 | `--format webp\|keep` | WebP (par défaut) ou format d'origine |
 | `--name NOM` | nom du fichier de sortie (une seule image) |
 | `--originals DOSSIER` | garde aussi un original HD (WebP, max 1920 px) |
+| `--keep-days N` | efface d'abord les `.webp` de `--originals` plus vieux que N jours (PC de travail : 7, réglé par `ORIGINALS_KEEP_DAYS` de claude-env) |
 | `--manifest FICHIER.csv` | ajoute une ligne par image : date, nom, objet, preset, largeur, poids avant / après, original, note |
 | `--object ID`, `--note TEXTE` | colonnes libres du manifeste (ex. l'id de la page qui affiche l'image) |
 

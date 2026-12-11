@@ -292,14 +292,14 @@ def check_dirs(files: list[Path], out: Path | None, originals: Path | None, mode
     return None
 
 
-def purge_old(folder: Path, days: int, now: float | None = None) -> list[Path]:
-    """Efface les .webp de `folder` (sans sous-dossier) modifiés il y a plus de `days` jours."""
+def purge_old(folder: Path, days: int, now: float | None = None, keep: set | None = None) -> list[Path]:
+    """Efface les .webp de `folder` (sans sous-dossier) modifiés il y a plus de `days` jours, sauf ceux de `keep` (_key)."""
     limit = (time.time() if now is None else now) - days * 86400
     gone = []
     if folder.is_dir():
         for f in folder.iterdir():
             try:
-                if f.is_file() and f.suffix.lower() == ".webp" and f.stat().st_mtime < limit:
+                if f.is_file() and f.suffix.lower() == ".webp" and f.stat().st_mtime < limit and not (keep and _key(f) in keep):
                     f.unlink()
                     gone.append(f)
             except OSError:  # fichier verrouillé : on passe au suivant
@@ -598,10 +598,6 @@ def main() -> int:
     if refused:
         print(refused, file=sys.stderr)
         return 1
-    if originals and args.keep_days and args.keep_days > 0:
-        gone = purge_old(originals, args.keep_days)
-        if gone:
-            print(f"{len(gone)} original(s) older than {args.keep_days} days deleted from {originals}", file=sys.stderr)
     out = []
     for p in plan_names(files, Path(args.out), originals, args.format, args.name):
         if "error" not in p:
@@ -616,6 +612,11 @@ def main() -> int:
             append_manifest(Path(args.manifest), r, p["output"].stem, args.preset or f"{max_w}px",
                             args.object or "", args.note or "")
         out.append(r)
+    if originals and args.keep_days and args.keep_days > 0:  # after the batch: an old original given as input is read first
+        inputs = {_key(f) for f in files}
+        gone = [g for g in purge_old(originals, args.keep_days, keep=inputs)]
+        if gone:
+            print(f"{len(gone)} original(s) older than {args.keep_days} days deleted from {originals}", file=sys.stderr)
     print(json.dumps(out if len(out) != 1 else out[0], ensure_ascii=False, indent=1))
     return 1 if any("error" in r for r in out) else 0
 
