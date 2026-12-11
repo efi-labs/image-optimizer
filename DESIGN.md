@@ -115,7 +115,7 @@ components:
     textColor: "{colors.ardoise-texte}"
     rounded: "{rounded.md}"
     padding: "4px 6px"
-    width: "56px"
+    width: "64px"
   carte:
     backgroundColor: "transparent"
     textColor: "{colors.ardoise-texte}"
@@ -314,15 +314,18 @@ les poignées du cadre de retouche sont des carrés de 8 px, sans arrondi. La li
 Une ligne entre les onglets et la vue, dans Preview seulement, pour l'image au centre, 6 px entre les éléments.
 À gauche : deux boutons ordinaires à icône seule, Tabler `rotate` et `rotate-clockwise` tournées de 180° (pointe
 en haut, ↺ et ↻ ; quart de tour, nom accessible et infobulle « Rotate 90° left / right ») ; « Angle » en texte
-doux ; le curseur de −45 à 45, 140 px ; le champ des degrés (« -6° »), 56 px. Puis 8 px et une ligne en texte doux
-qui prend la place restante, vide sauf pendant le lot : « Editing is off while a batch runs ». À droite : « Reset »
-(`arrow-back-up`, actif s'il y a une retouche), puis le bouton bascule « Crop » (`crop`) / « Full image »
-(`arrows-maximize`), de la largeur de « Full image » pour que Reset ne bouge pas ; son infobulle porte l'aide
-« Drag to crop · Shift: ratio · Alt: from center ». Crop pose un cadre à 10 % des bords, ou après une rotation
-libre le plus grand cadre sans coin vide ; il est grisé si le cadre ferait moins de 8 px. Full image retire le
-cadre. Sans cadre, glisser sur l'image ne fait rien. Pendant le lot, tout est grisé. Un quart de tour ou un angle
-changé enlève le cadre. La retouche reste sur l'image jusqu'à l'export ; si l'image est déjà
-faite, le pied dit qu'elle comptera au prochain Redo.
+doux ; le curseur de −45 à 45, 140 px (angle fin) ; le champ des degrés, 64 px, qui montre la rotation totale
+(« -6° », de −179 à 180 en boucle, infobulle « Total rotation: the 90° buttons add to it, or type a value ») ; une
+valeur tapée est prise à Entrée. Puis « Reset », bouton à icône seule (`arrow-back-up`, infobulle « Reset rotation
+to 0° ») : il remet seulement la rotation à 0, et il est grisé quand elle vaut 0. Puis 8 px et une
+ligne en texte doux qui prend la place restante, vide sauf pendant le lot : « Editing is off while a batch runs ».
+À droite, le bouton bascule « Crop » (`crop`) / « Full » (`arrows-maximize`), de la largeur du plus long des deux
+pour que la barre ne bouge pas ; son infobulle porte l'aide « Drag to crop · Shift: ratio · Alt: from center ».
+Crop pose un cadre à 10 % des bords, ou après une rotation libre le plus grand cadre sans coin vide ; il est grisé
+si le cadre ferait moins de 8 px. Full retire le cadre ; un nouveau clic sur Crop remet ce cadre. Sans cadre,
+glisser sur l'image ne fait rien. Pendant le lot, tout est grisé. Les boutons 90° ajoutent un quart de tour au
+total et gardent l'angle fin. Changer la rotation retire le cadre (Crop repart du cadre par défaut). La
+retouche reste sur l'image jusqu'à l'export ; si l'image est déjà faite, le pied dit qu'elle comptera au prochain Redo.
 
 ### Navigation
 - **Onglets du centre (Preview / Compare / Weight) :** les segments du Format, trois parts égales sur toute la
