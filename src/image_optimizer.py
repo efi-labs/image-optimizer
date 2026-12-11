@@ -31,7 +31,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from PIL import Image, ImageSequence
+from PIL import Image, ImageOps, ImageSequence
 
 PRESETS = {
     "icon": 128,
@@ -66,19 +66,25 @@ def has_alpha(img: Image.Image) -> bool:
     return False
 
 
+def oriented_size(img: Image.Image) -> tuple[int, int]:
+    """Taille une fois l'orientation EXIF appliquée (5 à 8 : photo tournée d'un quart de tour)."""
+    return img.size[::-1] if img.getexif().get(0x0112) in (5, 6, 7, 8) else img.size
+
+
 def analyze(path: Path) -> dict:
     with Image.open(path) as img:
         n_frames = getattr(img, "n_frames", 1)
         size_kb = round(path.stat().st_size / 1024, 1)
+        w, h = oriented_size(img)
         info = {
-            "path": str(path), "format": img.format, "width": img.width, "height": img.height,
+            "path": str(path), "format": img.format, "width": w, "height": h,
             "size_kb": size_kb, "mode": img.mode, "alpha": has_alpha(img),
             "animated": n_frames > 1, "frames": n_frames,
         }
         if n_frames > 1:
             durations = [f.info.get("duration", 100) or 100 for f in ImageSequence.Iterator(img)]
             info["fps"] = round(1000 / (sum(durations) / len(durations)), 1)
-        info["needs_work"] = img.format != "WEBP" or img.width > MAX_WIDTH or size_kb > WEIGHT_LIMIT_KB
+        info["needs_work"] = img.format != "WEBP" or w > MAX_WIDTH or size_kb > WEIGHT_LIMIT_KB
     return info
 
 
@@ -93,7 +99,29 @@ def _resized(frame: Image.Image, max_w: int) -> Image.Image:
     return frame if size == frame.size else frame.resize(size, Image.LANCZOS)
 
 
-def save_still(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int) -> None:
+def apply_edit(frame: Image.Image, edit: dict | None) -> Image.Image:
+    """Retouche de l'interface : rotation en degrés dans le sens horaire, puis cadre en fractions (x0, y0, x1, y1)
+    de l'image tournée. Rotation libre : l'image grandit pour tout garder, les coins vides sont transparents
+    (blancs en JPEG, voir save_still)."""
+    if not edit:
+        return frame
+    rot = edit.get("rotate", 0) % 360
+    if rot:
+        quarter = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180, 270: Image.Transpose.ROTATE_90}
+        if rot in quarter:  # quart de tour : exact, sans coins ni flou
+            frame = frame.transpose(quarter[rot])
+        else:
+            frame = frame.convert("RGBA").rotate(-rot, Image.BICUBIC, expand=True, fillcolor=(0, 0, 0, 0))
+    if edit.get("crop"):
+        x0, y0, x1, y1 = edit["crop"]
+        w, h = frame.size
+        l, t = min(round(x0 * w), w - 1), min(round(y0 * h), h - 1)
+        frame = frame.crop((l, t, max(round(x1 * w), l + 1), max(round(y1 * h), t + 1)))
+    return frame
+
+
+def save_still(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int, edit: dict | None = None) -> None:
+    img = apply_edit(ImageOps.exif_transpose(img), edit)  # photo de téléphone : redressée avant tout
     alpha = has_alpha(img)
     frame = _resized(img.convert("RGBA" if alpha else "RGB"), max_w)
     if fmt == "WEBP":
@@ -101,15 +129,20 @@ def save_still(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int)
     elif fmt == "PNG":
         frame.save(dest, "PNG", optimize=True)
     elif fmt == "JPEG":
+        if alpha:  # JPEG sans transparence : coins vides (rotation libre) et zones transparentes en blanc
+            flat = Image.new("RGB", frame.size, (255, 255, 255))
+            flat.paste(frame, mask=frame.getchannel("A"))
+            frame = flat
         frame.convert("RGB").save(dest, "JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
     else:
         frame.save(dest, fmt)
 
 
-def save_animated(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int, cap_fps: bool) -> dict:
+def save_animated(img: Image.Image, dest: Path, max_w: int, fmt: str, quality: int, cap_fps: bool,
+                  edit: dict | None = None) -> dict:
     frames, durations = [], []
     for f in ImageSequence.Iterator(img):
-        frames.append(f.convert("RGBA"))
+        frames.append(apply_edit(f.convert("RGBA"), edit))
         durations.append(f.info.get("duration", 100) or 100)
     step = 1
     if cap_fps:
@@ -147,24 +180,28 @@ def _atomic(dest: Path, write: Callable[[Path], None]) -> None:
         raise
 
 
-def write_one(src: Path, dest: Path, max_w: int, mode: str = "webp", original: Path | None = None) -> dict:
-    """Optimise `src` vers `dest` (et sa copie HD vers `original`), chemins déjà choisis par plan_names."""
+def write_one(src: Path, dest: Path, max_w: int, mode: str = "webp", original: Path | None = None,
+              edit: dict | None = None) -> dict:
+    """Optimise `src` vers `dest` (et sa copie HD vers `original`), chemins déjà choisis par plan_names ;
+    `edit` (rotation, cadre : voir apply_edit) vaut pour les deux."""
     before = analyze(src)
     fmt, _ = output_format(before["format"], mode)
     result = {"source": str(src), "before": before, "max_width": max_w}
     dest.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as img:
         if before["animated"]:
-            _atomic(dest, lambda t: result.update(save_animated(img, t, max_w, fmt, WEBP_QUALITY, cap_fps=True)))
+            _atomic(dest, lambda t: result.update(save_animated(img, t, max_w, fmt, WEBP_QUALITY, cap_fps=True,
+                                                               edit=edit)))
         else:
-            _atomic(dest, lambda t: save_still(img, t, max_w, fmt, WEBP_QUALITY))
+            _atomic(dest, lambda t: save_still(img, t, max_w, fmt, WEBP_QUALITY, edit))
         if original:
             original.parent.mkdir(parents=True, exist_ok=True)
             img.seek(0)
             if before["animated"]:
-                _atomic(original, lambda t: save_animated(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY, cap_fps=False))
+                _atomic(original, lambda t: save_animated(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY, cap_fps=False,
+                                                          edit=edit))
             else:
-                _atomic(original, lambda t: save_still(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY))
+                _atomic(original, lambda t: save_still(img, t, MAX_WIDTH, "WEBP", ORIGINAL_QUALITY, edit))
             result["original"] = str(original)
             result["original_kb"] = round(original.stat().st_size / 1024, 1)
     with Image.open(dest) as out:
@@ -369,6 +406,44 @@ def selftest() -> int:
             o.seek(0)
             first = o.convert("RGB").getpixel((32, 32))
         check("GIF 30 i/s -> 15 i/s au plus, image 0 gardée", fps <= MAX_FPS + 0.5 and first[0] > 200 and first[1] < 60)
+
+        exif = Image.Exif()
+        exif[0x0112] = 6  # photo de téléphone tenue droite : pixels couchés, à tourner d'un quart de tour horaire
+        phone = t / "phone.jpg"
+        pic = Image.new("RGB", (400, 200), (0, 0, 255))
+        pic.paste((255, 0, 0), (0, 0, 40, 200))  # bande rouge à gauche des pixels : en haut une fois redressée
+        pic.save(phone, exif=exif)
+        r = write_one(phone, out / "phone.webp", 1280)
+        with Image.open(r["output"]) as o:
+            top = o.convert("RGB").getpixel((100, 5))
+        check("orientation EXIF 6 : redressée (200×400, bande rouge en haut), analyze aussi",
+              (r["width"], r["height"]) == (200, 400) and top[0] > 200 and top[2] < 60
+              and (r["before"]["width"], r["before"]["height"]) == (200, 400))
+        striped = t / "rot.png"
+        pic.save(striped)  # bande rouge à gauche
+        r = write_one(striped, out / "rot.webp", 1280, edit={"rotate": 90})
+        with Image.open(r["output"]) as o:
+            top = o.convert("RGB").getpixel((100, 5))
+        check("rotation 90° horaire : 200×400, bande de gauche en haut, sans transparence",
+              (r["width"], r["height"]) == (200, 400) and top[0] > 200 and not analyze(Path(r["output"]))["alpha"])
+        r = write_one(striped, out / "rot45.webp", 1280, edit={"rotate": 45})
+        with Image.open(r["output"]) as o:
+            o = o.convert("RGBA")
+            cx, cy = o.width / 2, o.height / 2
+            corner, left = o.getpixel((0, 0)), o.getpixel((round(cx - 127), round(cy - 127)))
+        check("rotation libre 45° horaire : agrandie, coins transparents, bande de gauche vers le haut",
+              r["width"] > 400 and r["height"] > 200 and corner[3] == 0 and left[0] > 200 and left[2] < 60)
+        r = write_one(img(t / "rot.jpg", (400, 200)), out / "rot30.jpg", 1280, "keep", edit={"rotate": 30})
+        with Image.open(r["output"]) as o:
+            corner = o.convert("RGB").getpixel((0, 0))
+        check("rotation libre 30° en JPEG : coins blancs (pas noirs)", min(corner) > 240)
+        r = write_one(img(t / "crop.png", (400, 200)), out / "crop.webp", 1280,
+                      edit={"rotate": 90, "crop": (0, 0.5, 1, 1)})
+        check("cadre après rotation : moitié basse de l'image tournée (200×200)", (r["width"], r["height"]) == (200, 200))
+        hd = write_one(img(t / "crophd.png", (400, 200)), out / "crophd.webp", 100, original=orig / "crophd.webp",
+                       edit={"crop": (0, 0, 0.5, 1)})
+        with Image.open(hd["original"]) as o:
+            check("original HD : même cadre que l'image optimisée", o.size == (200, 200) and hd["width"] == 100)
 
         src_webp = img(out / "a.webp", fmt="WEBP")
         check("source a.webp dans le dossier de sortie : refusé (WebP)", check_dirs([src_webp], out, None, "webp") is not None)
